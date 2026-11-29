@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "4.19.31",
+      "date": "29.11.2026",
+      "changes": [
+        "⚡ Neue und geänderte Termine (Datum, Uhrzeit, Ort, Titel, Art, archiviert, gelöscht) kommen jetzt sofort in der Gemeinde App an, nicht erst nach bis zu 5 Minuten.",
+        "🧩 Neue SQL-Datei add_gemeinde_app_termine_notify.sql (erweitert den Webhook an die Gemeinde App auf alle Termine)."
+      ]
+    },
+    {
       "version": "4.19.30",
       "date": "27.11.2026",
       "changes": [

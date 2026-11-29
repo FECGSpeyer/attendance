@@ -79,7 +79,7 @@ With "Reset" you can return to the default programme items of the event type at 
 
 **When saving:** Linked files stay on the programme item even if you edit, rename or move it in Attendix at the same time. If you delete the item or copy the plan, the new item has no file.
 
-**Events in the Gemeinde App calendar:** With the same connection key the Gemeinde App also receives all events of this organisation's groups (rehearsals, practices, performances and every other type). It links them to the matching calendar entries there. App admins and the group's leaders then see **Open in Attendix** on the event and land right on that event in Attendix. Archived events are not passed on.
+**Events in the Gemeinde App calendar:** With the same connection key the Gemeinde App also receives all events of this organisation's groups (rehearsals, practices, performances and every other type). It links them to the matching calendar entries there. App admins and the group's leaders then see **Open in Attendix** on the event and land right on that event in Attendix. When you create an event or change its date, time, place, title or type, the Gemeinde App gets it right away, and the same goes for archiving or deleting it. Archived events are not passed on.
 
 **Editing plans in the Gemeinde App:** People who are allowed to in the Gemeinde App can also edit, create, copy and delete org plans there, as well as the organisation's plan templates and fields. Every change reaches Attendix right away. If you have the same plan open in Attendix, it reloads by itself and you see the note "The plan was just changed elsewhere and has been updated.".
 

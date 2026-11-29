@@ -88,7 +88,7 @@ export const PLANNING_ARTICLES: HelpArticle[] = [
 
 **Beim Speichern:** Verknüpfte Dateien bleiben am Programmpunkt, auch wenn du den Plan gleichzeitig in Attendix bearbeitest, umbenennst oder verschiebst. Löschst du den Punkt oder kopierst du den Plan, hat der neue Punkt keine Datei.
 
-**Termine im Kalender der Gemeinde App:** Über denselben Verbindungsschlüssel bekommt die Gemeinde App auch alle Termine der Gruppen dieser Organisation (Proben, Übungen, Vorträge und alle anderen Arten). Dort verknüpft sie sie mit den passenden Kalenderterminen. App-Admins und die Leitung der Gruppe sehen am Termin dann **In Attendix öffnen** und landen direkt bei diesem Termin in Attendix. Archivierte Termine werden nicht weitergegeben.
+**Termine im Kalender der Gemeinde App:** Über denselben Verbindungsschlüssel bekommt die Gemeinde App auch alle Termine der Gruppen dieser Organisation (Proben, Übungen, Vorträge und alle anderen Arten). Dort verknüpft sie sie mit den passenden Kalenderterminen. App-Admins und die Leitung der Gruppe sehen am Termin dann **In Attendix öffnen** und landen direkt bei diesem Termin in Attendix. Legst du einen Termin neu an oder änderst Datum, Uhrzeit, Ort, Titel oder Art, kommt das sofort in der Gemeinde App an, ebenso wenn du ihn archivierst oder löschst. Archivierte Termine werden nicht weitergegeben.
 
 **Pläne in der Gemeinde App bearbeiten:** Wer in der Gemeinde App dafür freigegeben ist, kann ORG-Pläne dort auch bearbeiten, neu anlegen, kopieren und löschen, ebenso die Planvorlagen und Felder der Organisation. Jede Änderung landet sofort in Attendix. Hast du denselben Plan in Attendix gerade offen, lädt er sich von selbst neu und du siehst den Hinweis "Der Plan wurde gerade an anderer Stelle geändert und ist aktualisiert.".
 

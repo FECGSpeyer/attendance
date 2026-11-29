@@ -129,7 +129,8 @@ GRANT EXECUTE ON FUNCTION fecg_cas_attendance_plans(bigint, jsonb, jsonb) TO ser
 GRANT EXECUTE ON FUNCTION fecg_cas_shared_plan(text, bigint, jsonb, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION fecg_cas_org_planning(bigint, text, jsonb, jsonb) TO service_role;
 
--- Webhook: Gemeinde App sofort über Änderungen an ORG-Plänen informieren.
+-- Webhook: Gemeinde App sofort über Änderungen an ORG-Plänen und an Terminen
+-- der Gruppen informieren (neu, verschoben, umbenannt, archiviert, gelöscht).
 CREATE EXTENSION IF NOT EXISTS pg_net;
 
 CREATE OR REPLACE FUNCTION fecg_notify_gemeinde_app() RETURNS trigger
@@ -139,14 +140,19 @@ DECLARE
   v_url text;
 BEGIN
   IF TG_TABLE_NAME = 'attendance' THEN
-    IF NOT (coalesce(NEW.is_org_plan, false) OR (TG_OP <> 'INSERT' AND coalesce(OLD.is_org_plan, false))) THEN
-      RETURN NULL;
-    END IF;
+    -- Nur Felder, die die Bridge weitergibt (Plan und Termin); das Eintragen
+    -- der Anwesenheit selbst löst keinen Aufruf aus.
     IF TG_OP = 'UPDATE' AND NEW.plan IS NOT DISTINCT FROM OLD.plan
        AND NEW.extra_plans IS NOT DISTINCT FROM OLD.extra_plans
        AND NEW.is_org_plan IS NOT DISTINCT FROM OLD.is_org_plan
        AND NEW.date IS NOT DISTINCT FROM OLD.date
-       AND NEW.archived IS NOT DISTINCT FROM OLD.archived THEN
+       AND NEW.archived IS NOT DISTINCT FROM OLD.archived
+       AND NEW.start_time IS NOT DISTINCT FROM OLD.start_time
+       AND NEW.end_time IS NOT DISTINCT FROM OLD.end_time
+       AND NEW.place IS NOT DISTINCT FROM OLD.place
+       AND NEW."typeInfo" IS NOT DISTINCT FROM OLD."typeInfo"
+       AND NEW.type_id IS NOT DISTINCT FROM OLD.type_id
+       AND NEW."tenantId" IS NOT DISTINCT FROM OLD."tenantId" THEN
       RETURN NULL;
     END IF;
     SELECT tenant_group INTO v_org FROM tenant_group_tenants
@@ -183,4 +189,4 @@ CREATE TRIGGER shared_plans_notify_gemeinde_app
   FOR EACH ROW EXECUTE FUNCTION fecg_notify_gemeinde_app();
 
 -- Danach je Organisation einmal setzen (Adresse aus der Gemeinde App, Verwaltung):
--- UPDATE tenant_groups SET gemeinde_app_webhook_url = 'https://…/api/worship/attendix/ping' WHERE id = …;
+-- UPDATE tenant_groups SET gemeinde_app_webhook_url = 'https://…/api/v1/worship/attendix/ping' WHERE id = …;
