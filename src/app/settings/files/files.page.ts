@@ -8,6 +8,7 @@ import { DbService } from 'src/app/services/db.service';
 import { AudioPlayerService, AudioQueueItem } from 'src/app/services/audio-player/audio-player.service';
 import { FilesService, StorageEntry } from '../../services/files/files.service';
 import { Utils } from 'src/app/utilities/Utils';
+import { GemeindeAppChatService, canSendToGemeindeApp } from 'src/app/services/gemeinde-app-chat/gemeinde-app-chat.service';
 import { translate } from '@jsverse/transloco';
 import { currentLanguage } from '../../i18n/languages';
 import { FilesMoveModalComponent, FilesMoveResult } from './files-move-modal/files-move-modal.component';
@@ -50,6 +51,7 @@ export class FilesPage implements OnInit {
     private navCtrl: NavController,
     private alertController: AlertController,
     private modalController: ModalController,
+    private gemeindeAppChat: GemeindeAppChatService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -908,7 +910,33 @@ export class FilesPage implements OnInit {
     }
   }
 
-  async handleEntryAction(action: 'open' | 'download' | 'share' | 'telegram' | 'rename' | 'move' | 'delete', entry: StorageEntry, popover: IonPopover): Promise<void> {
+  get canSendToGemeindeApp(): boolean {
+    return canSendToGemeindeApp(this.db.organisation(), this.db.tenantUser()?.role);
+  }
+
+  async sendEntryToGemeindeApp(entry: StorageEntry): Promise<void> {
+    if (entry.isFolder) {
+      return;
+    }
+    const tenantId = this.db.tenant().id;
+    const chatId = await this.gemeindeAppChat.pickChat(tenantId);
+    if (!chatId) {
+      return;
+    }
+    const loading = await Utils.getLoadingElement(999999, translate('gemeindeAppChat.sending'));
+    await loading.present();
+    try {
+      const url = await this.filesSvc.getSignedFileUrl(tenantId, entry.path, 600);
+      await loading.dismiss();
+      await this.gemeindeAppChat.sendUrl(tenantId, chatId, url, entry.name);
+    } catch (error: any) {
+      Utils.showToast(translate('gemeindeAppChat.failed'), 'danger');
+    } finally {
+      await loading.dismiss().catch(() => undefined);
+    }
+  }
+
+  async handleEntryAction(action: 'open' | 'download' | 'share' | 'telegram' | 'gemeindeapp' | 'rename' | 'move' | 'delete', entry: StorageEntry, popover: IonPopover): Promise<void> {
     await popover.dismiss();
 
     if (['rename', 'move', 'delete'].includes(action) && !this.canEditEntries) {
@@ -928,6 +956,9 @@ export class FilesPage implements OnInit {
         return;
       case 'telegram':
         await this.sendEntryPerTelegram(entry);
+        return;
+      case 'gemeindeapp':
+        await this.sendEntryToGemeindeApp(entry);
         return;
       case 'rename':
         await this.renameEntry(entry);

@@ -3484,5 +3484,18 @@
     "done": "Hecho",
     "messageMultiple": "Attendix se ha trasladado a su propio servidor. Tus suscripciones al calendario todavía usan la dirección antigua y pronto dejarán de recibir eventos.\n\nElimina las suscripciones antiguas en tu app de calendario y suscríbete de nuevo con estos enlaces:\n\n{links}",
     "copyLinkN": "Copiar enlace {n}"
+  },
+  "gemeindeAppChat": {
+    "sendTo": "Enviar a la Gemeinde App",
+    "what": "¿Qué quieres enviar?",
+    "card": "Asistencia (tarjeta)",
+    "pdf": "Programa (PDF)",
+    "image": "Programa (imagen)",
+    "chooseChat": "¿A qué chat?",
+    "notLinked": "Este grupo no está vinculado a ningún grupo de la Gemeinde App.",
+    "noChats": "No puedes escribir en ningún chat del grupo vinculado, o tu correo no pertenece a ninguna cuenta de la Gemeinde App.",
+    "sent": "Enviado a la Gemeinde App",
+    "sending": "Enviando a la Gemeinde App …",
+    "failed": "No se pudo enviar a la Gemeinde App"
   }
 }

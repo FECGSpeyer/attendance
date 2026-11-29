@@ -172,6 +172,12 @@
               <ion-icon slot="start" name="paper-plane-outline"></ion-icon>
               <ion-label>{{ 'attendance.telegramCard' | transloco }}</ion-label>
             </ion-item>
+            @if (canSendToGemeindeApp) {
+            <ion-item button detail="false" (click)="sendToGemeindeApp(); optionsPopover.dismiss()">
+              <ion-icon slot="start" name="chatbubbles-outline"></ion-icon>
+              <ion-label>{{ 'gemeindeAppChat.sendTo' | transloco }}</ion-label>
+            </ion-item>
+            }
             @if (autoPanel?.isManager && autoPanel?.started && autoPanel!.unexcused.length > 0) {
             <ion-item button detail="false" (click)="autoPanel?.writeUnexcused(); optionsPopover.dismiss()">
               <ion-icon slot="start" name="chatbubble-ellipses-outline"></ion-icon>

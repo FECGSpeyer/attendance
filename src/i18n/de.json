@@ -3484,5 +3484,18 @@
     "done": "Erledigt",
     "messageMultiple": "Attendix ist auf einen eigenen Server umgezogen. Deine Kalender-Abos nutzen noch die alte Adresse und bekommen bald keine Termine mehr.\n\nBitte lösche die alten Abos in deiner Kalender-App und abonniere diese Links neu:\n\n{links}",
     "copyLinkN": "Link {n} kopieren"
+  },
+  "gemeindeAppChat": {
+    "sendTo": "In die Gemeinde App senden",
+    "what": "Was möchtest du senden?",
+    "card": "Anwesenheit (Karte)",
+    "pdf": "Ablaufplan (PDF)",
+    "image": "Ablaufplan (Bild)",
+    "chooseChat": "In welchen Chat?",
+    "notLinked": "Diese Gruppe ist in der Gemeinde App mit keiner Gruppe verknüpft.",
+    "noChats": "Du darfst in keinem Chat der verknüpften Gruppe schreiben, oder deine E-Mail-Adresse gehört zu keinem Konto der Gemeinde App.",
+    "sent": "In die Gemeinde App gesendet",
+    "sending": "Wird an die Gemeinde App gesendet …",
+    "failed": "Senden an die Gemeinde App fehlgeschlagen"
   }
 }

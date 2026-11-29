@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "4.19.32",
+      "date": "29.11.2026",
+      "changes": [
+        "💬 Für FECG Speyer und FECG Schwegenheim: Anwesenheit (Karte), Ablaufplan (PDF oder Bild) und Dateien aus der Ablage lassen sich direkt in einen Chat der verknüpften Gruppe in der Gemeinde App senden (Termin-Menü ⋮ und Dateiablage), so wie bisher an Telegram.",
+        "🧩 Neue Edge Function gemeinde-app-chat (wird automatisch mit den anderen Functions ausgeliefert)."
+      ]
+    },
+    {
       "version": "4.19.31",
       "date": "29.11.2026",
       "changes": [

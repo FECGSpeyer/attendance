@@ -18,6 +18,7 @@ import { DefaultAttendanceType, AttendanceStatus, Role, ATTENDANCE_STATUS_MAPPIN
 import { Attendance, ExtraField, FieldSelection, Person, PersonAttendance, Song, History, Group, GroupCategory, AttendanceType, ChecklistItem, RegistrationField, AGENDA_ITEMS_PLACEHOLDER_ID, Protocol, Task, Plan } from 'src/app/utilities/interfaces';
 import { AgendaPickerComponent } from 'src/app/agenda-items/agenda-picker/agenda-picker.component';
 import { fieldDisplayName, isEditedAfterPublish, topNumbers } from 'src/app/team-organization/team-org.utils';
+import { GemeindeAppChatService, canSendToGemeindeApp } from 'src/app/services/gemeinde-app-chat/gemeinde-app-chat.service';
 import { Utils } from 'src/app/utilities/Utils';
 import { promptAttendanceDateChange } from 'src/app/utilities/attendance-date-dialog';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -232,6 +233,7 @@ export class AttendancePage implements OnInit, OnDestroy {
     private location: Location,
     private tracking: TrackingService,
     public offlineQueue: OfflineQueueService,
+    private gemeindeAppChat: GemeindeAppChatService,
   ) {
     // Watch for cross-tenant switches. Ionic keeps each tab's stack alive, so
     // a tenant change made from the settings tab doesn't tear this page
@@ -1431,7 +1433,8 @@ export class AttendancePage implements OnInit, OnDestroy {
     await sheet.present();
   }
 
-  async send(asImage: boolean = false, sideBySide: boolean = false, all: boolean = false) {
+  /** The plan export (PDF or image) as a file; null when there is nothing to send. */
+  private async buildPlanFile(asImage: boolean, sideBySide: boolean, all: boolean): Promise<{ blob: Blob; name: string; asImage: boolean } | null> {
     if (all || this.planLabels.length) {
       const { blob, name } = await Utils.exportAttendancePlans({
         attendance: this.attendance,
@@ -1442,10 +1445,7 @@ export class AttendancePage implements OnInit, OnDestroy {
         asImage: asImage && !all,
         branding: await Utils.buildTenantBranding(this.db.getBrandingSource()),
       });
-      if (blob) {
-        this.db.sendPlanPerTelegram(blob, name, asImage && !all);
-      }
-      return;
+      return blob ? { blob, name, asImage: asImage && !all } : null;
     }
     const type = this.db.attendanceTypes().find(type => type.id === this.attendance.type_id);
     const planningTitle = Utils.getPlanningTitle(type, this.attendance.typeInfo);
@@ -1458,8 +1458,58 @@ export class AttendancePage implements OnInit, OnDestroy {
       sideBySide,
       branding: await Utils.buildTenantBranding(this.db.getBrandingSource()),
     }, planningTitle);
+    const name = `${planningTitle.replace('(', '').replace(')', '')}_${dayjs(this.attendance.date).format('DD_MM_YYYY')}${sideBySide ? '_2x' : ''}`;
+    return blob ? { blob, name, asImage } : null;
+  }
 
-    this.db.sendPlanPerTelegram(blob, `${planningTitle.replace('(', '').replace(')', '')}_${dayjs(this.attendance.date).format('DD_MM_YYYY')}${sideBySide ? '_2x' : ''}`, asImage);
+  async send(asImage: boolean = false, sideBySide: boolean = false, all: boolean = false) {
+    const file = await this.buildPlanFile(asImage, sideBySide, all);
+    if (file) {
+      this.db.sendPlanPerTelegram(file.blob, file.name, file.asImage);
+    }
+  }
+
+  /** Leaders of a group that is linked to a Gemeinde App group may send the attendance or the plan there. */
+  get canSendToGemeindeApp(): boolean {
+    return canSendToGemeindeApp(this.db.organisation(), this.db.tenantUser()?.role);
+  }
+
+  async sendToGemeindeApp(): Promise<void> {
+    const hasPlan = !!this.attendance.plan || this.planLabels.length > 0;
+    const choose = (what: 'card' | 'pdf' | 'image') => () => { void this.sendToGemeindeAppAs(what); };
+    const sheet = await this.actionSheetController.create({
+      header: translate('gemeindeAppChat.what'),
+      buttons: [
+        { text: translate('gemeindeAppChat.card'), icon: 'checkmark-done-outline', handler: choose('card') },
+        ...(hasPlan ? [
+          { text: translate('gemeindeAppChat.pdf'), icon: 'document-outline', handler: choose('pdf') },
+          { text: translate('gemeindeAppChat.image'), icon: 'image-outline', handler: choose('image') },
+        ] : []),
+        { text: translate('common.cancel'), role: 'cancel' },
+      ],
+    });
+    await sheet.present();
+  }
+
+  private async sendToGemeindeAppAs(what: 'card' | 'pdf' | 'image'): Promise<void> {
+    const tenantId = this.db.tenant().id;
+    const chatId = await this.gemeindeAppChat.pickChat(tenantId);
+    if (!chatId) { return; }
+    if (what === 'card') {
+      await this.gemeindeAppChat.sendCard(tenantId, chatId, this.attendance.id);
+      return;
+    }
+    const loading = await this.loadingController.create();
+    await loading.present();
+    let file: Awaited<ReturnType<AttendancePage['buildPlanFile']>>;
+    try {
+      file = await this.buildPlanFile(what === 'image', false, false);
+    } finally {
+      await loading.dismiss();
+    }
+    if (!file) { return; }
+    const extension = file.asImage ? '.png' : '.pdf';
+    await this.gemeindeAppChat.sendBlob(tenantId, chatId, file.blob, file.name, extension, file.asImage ? 'image/png' : 'application/pdf');
   }
 
   async editPlan() {

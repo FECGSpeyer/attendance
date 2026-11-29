@@ -230,6 +230,12 @@
               {{ 'files.sendTelegram' | transloco }}
             </ion-item>
             }
+            @if (canSendToGemeindeApp) {
+            <ion-item button (click)="handleEntryAction('gemeindeapp', entry, actionPopover)">
+              <ion-icon name="chatbubbles-outline" slot="start"></ion-icon>
+              {{ 'gemeindeAppChat.sendTo' | transloco }}
+            </ion-item>
+            }
             }
             @if (canEditEntries) {
             <ion-item button (click)="handleEntryAction('rename', entry, actionPopover)">

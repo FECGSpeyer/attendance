@@ -3484,5 +3484,18 @@
     "done": "Done",
     "messageMultiple": "Attendix has moved to its own server. Your calendar subscriptions still use the old address and will soon stop receiving events.\n\nPlease remove the old subscriptions in your calendar app and subscribe to these links instead:\n\n{links}",
     "copyLinkN": "Copy link {n}"
+  },
+  "gemeindeAppChat": {
+    "sendTo": "Send to the Gemeinde App",
+    "what": "What do you want to send?",
+    "card": "Attendance (card)",
+    "pdf": "Run sheet (PDF)",
+    "image": "Run sheet (image)",
+    "chooseChat": "Which chat?",
+    "notLinked": "This group is not linked to a group in the Gemeinde App.",
+    "noChats": "You may not write in any chat of the linked group, or your email address does not belong to an account in the Gemeinde App.",
+    "sent": "Sent to the Gemeinde App",
+    "sending": "Sending to the Gemeinde App …",
+    "failed": "Sending to the Gemeinde App failed"
   }
 }

@@ -104,6 +104,29 @@ Es gelten dieselben Regeln wie in der App: Nach dem Anmeldeschluss ist kein Zusa
 Damit Attendix weiß, wer getippt hat, muss jede Person ihr Telegram einmal verknüpfen: in der App unter Einstellungen → Benachrichtigungen → Telegram. Wer noch nicht verknüpft ist, bekommt beim Tippen einen kurzen Hinweis, der nur für sie selbst sichtbar ist. Personen ohne App-Konto können die Karte nicht nutzen.`,
   },
   {
+    id: 'att-gemeinde-app-chat',
+    title: 'Anwesenheit oder Ablaufplan in die Gemeinde App senden',
+    categoryId: 'attendance',
+    keywords: ['gemeinde app', 'fecg', 'chat', 'gruppenchat', 'gruppe', 'karte', 'anwesenheit senden', 'ablaufplan senden', 'pdf senden', 'datei senden', 'alle', 'verantwortliche', 'speyer', 'schwegenheim', 'telegram'],
+    body: `Für FECG Speyer und FECG Schwegenheim kannst du die Anwesenheit eines Termins, den Ablaufplan oder Dateien direkt in einen Chat der verknüpften Gruppe in der Gemeinde App schicken, so wie bisher an Telegram.
+
+**Wer das kann**
+Admins, Verantwortliche, Stimmführer und Helfer. Außerdem brauchst du ein Konto in der Gemeinde App mit derselben E-Mail-Adresse wie in Attendix und Schreibrechte im Chat. Die Gruppe muss dort mit der Attendix-Gruppe verknüpft sein; das richten App-Admins in der Gemeinde App ein.
+
+**Anwesenheit oder Ablaufplan senden**
+Öffne den Termin, tippe auf das Menü (⋮) und dann auf "In die Gemeinde App senden". Wähle, was du senden möchtest:
+- **Anwesenheit (Karte)**: Die Mitglieder sehen im Chat den Termin und melden sich dort an, ab oder später an. Normale Mitglieder sehen nur ihren eigenen Status, die Leitung dazu die Zahlen.
+- **Ablaufplan (PDF)** oder **(Bild)**: nur wenn der Termin einen Ablaufplan hat.
+
+**Dateien senden**
+In der Dateiablage (Einstellungen → Dateien) öffnest du das Menü einer Datei und tippst auf "In die Gemeinde App senden".
+
+**Welcher Chat?**
+In der Regel gibt es zwei Chats, "Alle" und "Verantwortliche". Du wählst, wohin es geht. Gibt es nur einen, geht es gleich dorthin. Die Mitglieder des Chats bekommen eine Mitteilung.
+
+Wenn der Termin gerade erst angelegt wurde, braucht die Gemeinde App ein paar Minuten, bis sie ihn kennt. Dann hilft es, die Karte etwas später noch einmal zu senden.`,
+  },
+  {
     id: 'att-archive',
     title: 'Termine archivieren',
     categoryId: 'attendance',
