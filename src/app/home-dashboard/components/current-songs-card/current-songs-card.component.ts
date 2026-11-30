@@ -1,4 +1,5 @@
 import { Component, effect } from '@angular/core';
+import { songNumberLabel } from '../../../utilities/song-sort';
 import { Router } from '@angular/router';
 import { DbService } from '../../../services/db.service';
 import { History } from '../../../utilities/interfaces';
@@ -74,7 +75,7 @@ export class CurrentSongsCardComponent {
   relativeDays = relativeDays;
 
   numberLabel(entry: SongEntry): string {
-    return entry.prefix ? `${entry.prefix}${entry.number}` : `${entry.number}`;
+    return songNumberLabel(entry);
   }
 
   songSubtitle(entry: SongEntry): string {

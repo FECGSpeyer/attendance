@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { compareSongsByNumber } from '../../utilities/song-sort';
 import { Network } from '@capacitor/network';
 import { Storage } from '@ionic/storage-angular';
 import { OrgSongFile, OrgSongResult, Song, SongCategory, SongCopiedFrom, SongFile } from '../../utilities/interfaces';
@@ -39,7 +40,7 @@ export class SongService {
 
     if (!connected) {
       const cached = await this.storage.get(cacheKey);
-      return (cached ?? []) as Song[];
+      return ((cached ?? []) as Song[]).sort(compareSongsByNumber);
     }
 
     // PostgREST caps each response, so load in pages until a short page arrives.
@@ -62,6 +63,9 @@ export class SongService {
       if (data.length < pageSize) { break; }
     }
 
+    // Number order: without prefix first, then per prefix (P1, P2 … at the
+    // end), Werke without a number last.
+    songs.sort(compareSongsByNumber);
     void this.storage.set(cacheKey, songs);
     return songs;
   }

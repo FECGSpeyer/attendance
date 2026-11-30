@@ -1961,6 +1961,8 @@
     "withSolo": "Mit Solo",
     "difficulty123": "Schwierigkeit (1/2/3)",
     "prefixOptional": "Präfix (optional)",
+    "numberOptional": "Nummer (optional)",
+    "numberHelper": "Ohne Nummer steht das Werk am Ende der Liste, z. B. für Projektlieder.",
     "prefix": "Präfix",
     "choirOrchShort": "Chor/Orch.",
     "beamerFile": "SongBeamer-Datei"

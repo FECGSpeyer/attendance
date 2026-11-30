@@ -5,8 +5,10 @@ export const SONGS_ARTICLES: HelpArticle[] = [
     id: 'songs-add',
     title: 'Werk anlegen',
     categoryId: 'songs',
-    keywords: ['stück hinzufügen', 'notenbibliothek', 'neues werk', 'datei öffnen', 'pdf anzeigen', 'web-app'],
+    keywords: ['stück hinzufügen', 'notenbibliothek', 'neues werk', 'datei öffnen', 'pdf anzeigen', 'web-app', 'ohne nummer', 'projektlieder', 'präfix', 'sortierung', 'nummer leer'],
     body: `Unter "Werke" legst du ein neues [[Werk]] mit Nummer, Namen, Schwierigkeitsgrad und Kategorien an. Optional lassen sich zu jeder [[Gruppe]]/Stimme passende Notendateien (PDF) hinterlegen.
+
+Die Nummer ist freiwillig. Werke ohne Nummer, etwa Projektlieder, die nicht in die Mappe kommen, stehen beim Sortieren nach Nummer am Ende der Liste und lassen sich trotzdem für Termine und Probenpläne auswählen. Mit einem Präfix (z. B. "P") bekommen sie eine eigene Zählung: P1, P2 … stehen gesammelt hinter den Werken ohne Präfix und kommen sich nicht mit 1, 2 … in die Quere.
 
 Tippst du auf eine Datei und dann auf "Datei öffnen", öffnet sie sich in einem neuen Tab. Nutzt du Attendix als installierte Web-App (z. B. am Mac über "Zum Dock hinzufügen"), zeigt Attendix PDFs und Bilder direkt in der App an. Oben findest du "Datei herunterladen" und "Schließen". In der Attendix-App aus dem App Store auf einem Mac mit Apple-Chip öffnet sich die Datei im Browser, und "Datei herunterladen" speichert sie über den Browser in deinem Downloads-Ordner.`,
   },

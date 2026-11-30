@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { songTitle } from '../utilities/song-sort';
 import { Router } from '@angular/router';
 import { ActionSheetButton, ActionSheetController, AlertController, IonItemSliding, IonPopover, ItemReorderEventDetail, ModalController } from '@ionic/angular/lazy';
 import dayjs from 'dayjs';
@@ -194,7 +195,7 @@ export class PublicPlanningPage implements OnInit {
       return {
         ...field,
         id: String(song.id),
-        name: `${song.number}. ${song.name}`,
+        name: songTitle(song, '. '),
         conductor: his.conductorName || field.conductor || '',
         songId: song.id,
       };
@@ -244,7 +245,7 @@ export class PublicPlanningPage implements OnInit {
             result.push({
               ...field,
               id: String(song.id),
-              name: `${song.number}. ${song.name}`,
+              name: songTitle(song, '. '),
               conductor: his.conductorName || '',
               songId: song.id,
             });
@@ -265,7 +266,7 @@ export class PublicPlanningPage implements OnInit {
         if (!song) { continue; }
         this.selectedFields.push({
           id: String(song.id),
-          name: `${song.number}. ${song.name}`,
+          name: songTitle(song, '. '),
           time: '20',
           conductor: his.conductorName || '',
           songId: song.id,
@@ -290,7 +291,7 @@ export class PublicPlanningPage implements OnInit {
     const conductor = this.history?.find(h => h.songId === song.id)?.conductorName;
     this.selectedFields.push({
       id: String(song.id),
-      name: `${song.number}. ${song.name}`,
+      name: songTitle(song, '. '),
       time: '20',
       conductor: conductor || '',
       songId: song.id,

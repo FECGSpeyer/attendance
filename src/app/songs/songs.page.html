@@ -467,8 +467,8 @@
               type="text" #prefix></ion-input>
             </ion-item>
             <ion-item>
-              <ion-label position="stacked">{{ 'songs.number' | transloco }}</ion-label>
-              <ion-input autocapitalize="sentences" type="number" #number></ion-input>
+              <ion-label position="stacked">{{ 'songs.numberOptional' | transloco }}</ion-label>
+              <ion-input autocapitalize="sentences" type="number" [helperText]="'songs.numberHelper' | transloco" #number></ion-input>
             </ion-item>
             <ion-item>
               <ion-label position="stacked">{{ 'songs.name' | transloco }}</ion-label>
@@ -494,7 +494,7 @@
                 </ion-select>
               </ion-item>
             }
-            <ion-button [disabled]="(!number.value && number.value !== 0) || !name.value"
+            <ion-button [disabled]="!name.value"
               (click)="addSong(addSongsModal, number.value, name.value, link.value, prefix.value)"
             expand="block">{{ 'attendance.add' | transloco }}</ion-button>
           </ion-content>

@@ -1,4 +1,5 @@
 import { currentLanguage, dateFmt } from '../../i18n/languages';
+import { songTitle } from '../../utilities/song-sort';
 import { Component, ElementRef, Input, OnDestroy, OnInit, ViewChild, effect } from '@angular/core';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { ConnectionStatus, Network } from '@capacitor/network';
@@ -1722,7 +1723,7 @@ export class AttendancePage implements OnInit, OnDestroy {
     if (!song) {
       return translate('attList.unknownSong');
     }
-    return `${song.number} ${song.name}`;
+    return songTitle(song);
   }
 
   getConductorInfo(entry: History): string {
@@ -2640,7 +2641,7 @@ export class AttendancePage implements OnInit, OnDestroy {
     }
 
     this.filteredSongs = this.songs.filter(song => {
-      const songText = `${song.prefix || ''}${song.number} ${song.name}`.toLowerCase();
+      const songText = songTitle(song).toLowerCase();
       return songText.includes(searchTerm);
     });
   }

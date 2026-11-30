@@ -1,4 +1,5 @@
 import { Song } from './interfaces';
+import { songTitle } from './song-sort';
 
 /** One Werk of a Termin as members see it. */
 export interface AttendanceSong {
@@ -32,7 +33,7 @@ export function songsForAttendance(history: AttendanceHistoryEntry[], songs: Son
     result.push({
       songId,
       song,
-      name: `${song.number}. ${song.name}`,
+      name: songTitle(song, '. '),
       conductorName: his.conductorName || '',
     });
   }

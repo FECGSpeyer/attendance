@@ -1,4 +1,5 @@
 import { Component, OnInit, effect } from '@angular/core';
+import { songTitle } from '../../utilities/song-sort';
 import { DutyDistributeModalComponent } from 'src/app/duty/duty-distribute-modal/duty-distribute-modal.component';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Network } from '@capacitor/network';
@@ -601,7 +602,7 @@ export class AttListPage implements OnInit {
     if (!song) {
       return translate('attList.unknownSong');
     }
-    return `${song.number} ${song.name}`;
+    return songTitle(song);
   }
 
   getConductorInfo(entry: History): string {
@@ -763,7 +764,7 @@ export class AttListPage implements OnInit {
     }
 
     this.filteredSongs = this.songs.filter(song => {
-      const songText = `${song.prefix || ''}${song.number} ${song.name}`.toLowerCase();
+      const songText = songTitle(song).toLowerCase();
       return songText.includes(searchTerm);
     });
   }

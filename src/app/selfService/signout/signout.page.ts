@@ -1,4 +1,5 @@
 import { dateFmt } from '../../i18n/languages';
+import { songTitle } from '../../utilities/song-sort';
 /* eslint-disable arrow-body-style */
 import { Component, effect, inject, OnInit, ViewChild } from '@angular/core';
 import { ActionSheetController, AlertController, IonAccordionGroup, IonModal, ModalController } from '@ionic/angular/lazy';
@@ -1100,7 +1101,7 @@ export class SignoutPage implements OnInit {
 
   getSongNames(songIds: number[]): string {
     return songIds.map((id: number) => {
-      return `${this.songs.find((s: Song) => s.id === id).number} ${this.songs.find((s: Song) => s.id === id).name}`;
+      return songTitle(this.songs.find((s: Song) => s.id === id));
     }).join(', ');
   }
 

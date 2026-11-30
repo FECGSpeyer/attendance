@@ -114,8 +114,10 @@ The ad-hoc run sheet (Settings › Ad-hoc run sheet) can also send the plan via 
   },
   'songs-add': {
     title: 'Adding a piece',
-    keywords: ['add piece', 'sheet music library', 'new piece', 'song', 'open file', 'view pdf', 'web app'],
+    keywords: ['add piece', 'sheet music library', 'new piece', 'song', 'open file', 'view pdf', 'web app', 'without number', 'project songs', 'prefix', 'sorting', 'empty number'],
     body: `Under "Pieces" you create a new [[Piece|piece]] with number, name, difficulty and categories. Optionally you can store matching sheet music files (PDF) for each [[Group|group]]/voice.
+
+The number is optional. Pieces without a number, such as project songs that don't go into the folder, are listed at the end when sorting by number and can still be picked for events and rehearsal plans. With a prefix (e.g. "P") they get their own numbering: P1, P2 … are grouped after the pieces without prefix and don't clash with 1, 2 ….
 
 Tap a file and then "Open file" to open it in a new tab. If you use Attendix as an installed web app (e.g. on a Mac via "Add to Dock"), Attendix shows PDFs and images right inside the app. At the top you find "Download file" and "Close". In the Attendix app from the App Store on a Mac with Apple silicon, the file opens in the browser, and "Download file" saves it to your Downloads folder via the browser.`,
   },

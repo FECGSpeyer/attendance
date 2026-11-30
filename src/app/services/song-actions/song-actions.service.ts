@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { songTitle } from '../../utilities/song-sort';
 import { ActionSheetController, isPlatform } from '@ionic/angular/lazy';
 import { Browser } from '@capacitor/browser';
 import { translate } from '@jsverse/transloco';
@@ -142,7 +143,7 @@ export class SongActionsService {
             });
 
             const fileActionSheet = await this.actionSheetCtrl.create({
-              header: translate('signout.chooseScoresFor', { song: `${song.number}. ${song.name}` }),
+              header: translate('signout.chooseScoresFor', { song: songTitle(song, '. ') }),
               buttons: fileOptions,
             });
 
@@ -171,7 +172,7 @@ export class SongActionsService {
           });
 
           const fileActionSheet = await this.actionSheetCtrl.create({
-            header: translate('signout.chooseScoresFor', { song: `${song.number}. ${song.name}` }),
+            header: translate('signout.chooseScoresFor', { song: songTitle(song, '. ') }),
             buttons: fileOptions,
           });
 
@@ -199,7 +200,7 @@ export class SongActionsService {
           });
 
           const fileActionSheet = await this.actionSheetCtrl.create({
-            header: translate('signout.printScoresFor', { song: `${song.number}. ${song.name}` }),
+            header: translate('signout.printScoresFor', { song: songTitle(song, '. ') }),
             buttons: fileOptions,
           });
 
@@ -213,7 +214,7 @@ export class SongActionsService {
       buttons.push({
         text: translate('signout.listenRecording'),
         handler: () => {
-          this.audioPlayer.play(audioFile, `${song.number} ${song.name}`);
+          this.audioPlayer.play(audioFile, songTitle(song));
         },
       });
       buttons.push({
@@ -256,7 +257,7 @@ export class SongActionsService {
           });
 
           const fileActionSheet = await this.actionSheetCtrl.create({
-            header: translate('signout.chooseLyricsFor', { song: `${song.number}. ${song.name}` }),
+            header: translate('signout.chooseLyricsFor', { song: songTitle(song, '. ') }),
             buttons: fileOptions,
           });
 
@@ -280,7 +281,7 @@ export class SongActionsService {
     }
 
     const actionSheet = await this.actionSheetCtrl.create({
-      header: `${song.number}. ${song.name}`,
+      header: songTitle(song, '. '),
       buttons,
     });
 

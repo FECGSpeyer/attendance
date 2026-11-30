@@ -1,4 +1,5 @@
 import { dateFmt } from '../i18n/languages';
+import { songTitle, songNumberLabel } from '../utilities/song-sort';
 import { Component, Input, OnDestroy, OnInit } from '@angular/core';
 import { ActionSheetButton, ActionSheetController, AlertController, IonItemSliding, IonModal, IonPopover, ItemReorderEventDetail, ModalController } from '@ionic/angular/lazy';
 import { Capacitor } from '@capacitor/core';
@@ -892,7 +893,7 @@ export class PlanningPage implements OnInit, OnDestroy {
     for (const id of ids) {
       const song: Song = this.songs.find((song: Song) => song.id === parseInt(id));
       const conductor: string | undefined = this.history?.find((his: History) => his.songId === song.id)?.conductorName;
-      const prefix = type?.planning_prefix_instance_name ? `${this.db.tenant().longName}: ` : `${song.number}. `;
+      const prefix = type?.planning_prefix_instance_name ? `${this.db.tenant().longName}: ` : (songNumberLabel(song) ? `${songNumberLabel(song)}. ` : '');
 
       this.selectedFields.push({
         id,
@@ -1594,7 +1595,7 @@ export class PlanningPage implements OnInit, OnDestroy {
           songsAdded.add(String(historyItem.songId));
           const song: Song = this.songs.find((song: Song) => song.id === historyItem.songId);
           const conductor: string | undefined = this.history?.find((his: History) => his.songId === song.id)?.conductorName;
-          const prefix = attType?.planning_prefix_instance_name ? `${this.db.tenant().longName}: ` : `${song.number}. `;
+          const prefix = attType?.planning_prefix_instance_name ? `${this.db.tenant().longName}: ` : (songNumberLabel(song) ? `${songNumberLabel(song)}. ` : '');
 
           result.push({
             ...field,
@@ -1658,7 +1659,7 @@ export class PlanningPage implements OnInit, OnDestroy {
     }
 
     this.filteredSongs = this.songs.filter(song => {
-      const songText = `${song.prefix || ''}${song.number} ${song.name}`.toLowerCase();
+      const songText = songTitle(song).toLowerCase();
       return songText.includes(searchTerm);
     });
   }

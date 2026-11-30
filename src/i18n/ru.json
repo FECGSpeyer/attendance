@@ -1961,6 +1961,8 @@
     "withSolo": "С соло",
     "difficulty123": "Сложность (1/2/3)",
     "prefixOptional": "Префикс (необязательно)",
+    "numberOptional": "Номер (необязательно)",
+    "numberHelper": "Без номера произведение будет в конце списка, например для проектных песен.",
     "prefix": "Префикс",
     "choirOrchShort": "Хор/орк.",
     "beamerFile": "Файл SongBeamer"

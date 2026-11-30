@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { songTitle } from '../utilities/song-sort';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { AlertController, IonItemSliding, IonModal, ModalController } from '@ionic/angular/lazy';
 import { format, parseISO } from 'date-fns';
@@ -280,7 +281,7 @@ export class HistoryPage implements OnInit {
     }
 
     this.filteredSongs = this.songs.filter(song => {
-      const songText = `${song.prefix || ''}${song.number} ${song.name}`.toLowerCase();
+      const songText = songTitle(song).toLowerCase();
       return songText.includes(searchTerm);
     });
   }

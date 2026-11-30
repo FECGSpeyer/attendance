@@ -1,4 +1,5 @@
 import { Component } from '@angular/core';
+import { songTitle } from '../../utilities/song-sort';
 import { AlertController, ModalController } from '@ionic/angular/lazy';
 import { DbService } from 'src/app/services/db.service';
 import { Song } from 'src/app/utilities/interfaces';
@@ -217,7 +218,7 @@ export class SongImportPage {
   private async showFailureDetails(failed: { song: Partial<Song>; reason: string }[]) {
     const list = failed
       .slice(0, 10)
-      .map(f => `• ${f.song.prefix ?? ''}${f.song.number} ${f.song.name}: ${f.reason}`)
+      .map(f => `• ${songTitle(f.song)}: ${f.reason}`)
       .join('<br>');
     const more = failed.length > 10 ? '<br>' + translate('people.andMore', { count: failed.length - 10 }) : '';
     const alert = await this.alertController.create({

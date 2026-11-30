@@ -1,4 +1,5 @@
 import { dateFmt } from '../i18n/languages';
+import { compareSongsByNumber, compareSongsByNumberDesc, songNumberLabel } from '../utilities/song-sort';
 import { Component, inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { GroupCategory, History, Group, Person, Song, Tenant, SongCategory, SongFile } from '../utilities/interfaces';
 import { DbService } from 'src/app/services/db.service';
@@ -324,7 +325,7 @@ export class SongsPage implements OnInit, OnDestroy {
       return;
     }
     const files = [...this.selectedGroupFiles].sort((a, b) =>
-      (a.song.prefix ?? '').localeCompare(b.song.prefix ?? '') || (a.song.number ?? 0) - (b.song.number ?? 0)
+      compareSongsByNumber(a.song, b.song)
     );
     const fileName = `Mappe_${this.selectedGroupName}_${new Date().toISOString().slice(0, 10)}.pdf`;
     await this.printService.printEntries(files, fileName);
@@ -414,7 +415,7 @@ export class SongsPage implements OnInit, OnDestroy {
 
     const body = this.songsFiltered.map(song => {
       const row: string[] = [
-        `${song.prefix ?? ''}${song.number}`,
+        songNumberLabel(song),
         song.name,
       ];
       if (this.viewOpts.includes('lastSung') && !this.tenantData) {
@@ -479,8 +480,11 @@ export class SongsPage implements OnInit, OnDestroy {
     await Utils.downloadFileNative(doc.output('blob'), fileName);
   }
 
-  async addSong(modal: IonModal, number: any, name: any, link: any, prefix: any) {
-    if (this.songs.find((song: Song) => `${song.prefix ?? ''}${song.number}` === `${prefix ?? ''}${number}`)) {
+  async addSong(modal: IonModal, numberInput: any, name: any, link: any, prefix: any) {
+    // The number is optional: without one the Werk is listed at the end
+    // (e.g. project songs that do not go into the folder).
+    const number = numberInput === null || numberInput === undefined || `${numberInput}`.trim() === '' ? null : Number(numberInput);
+    if (number !== null && this.songs.find((song: Song) => `${song.prefix ?? ''}${song.number}`.toLowerCase() === `${prefix ?? ''}${number}`.toLowerCase())) {
       Utils.showToast(translate('songs.numberTaken'), 'danger');
       return;
     } else if (link && !this.isValidHttpUrl(link)) {
@@ -566,7 +570,7 @@ export class SongsPage implements OnInit, OnDestroy {
         if (this.searchTerm) {
           if (entry.name.toLowerCase().indexOf(this.searchTerm.toLowerCase()) > -1 ||
             entry.conductor?.toLowerCase().indexOf(this.searchTerm.toLowerCase()) > -1 ||
-            `${entry.prefix ?? ''}${entry.number}`.toLowerCase().indexOf(this.searchTerm.toLowerCase()) > -1) {
+            songNumberLabel(entry).toLowerCase().indexOf(this.searchTerm.toLowerCase()) > -1) {
             return true;
           }
           return false;
@@ -633,9 +637,9 @@ export class SongsPage implements OnInit, OnDestroy {
     await this.storage.set(`sortOptSongs${this.tenantData?.id ?? this.db.tenant().id}`, this.sortOpt);
 
     if (this.sortOpt === 'numberAsc') {
-      this.songsFiltered = this.songsFiltered.sort((a: Song, b: Song) => (a.number > b.number) ? 1 : -1);
+      this.songsFiltered = this.songsFiltered.sort(compareSongsByNumber);
     } else if (this.sortOpt === 'numberDesc') {
-      this.songsFiltered = this.songsFiltered.sort((a: Song, b: Song) => (a.number < b.number) ? 1 : -1);
+      this.songsFiltered = this.songsFiltered.sort(compareSongsByNumberDesc);
     } else if (this.sortOpt === 'nameAsc') {
       this.songsFiltered = this.songsFiltered.sort((a: Song, b: Song) => (a.name.toLowerCase() > b.name.toLowerCase()) ? 1 : -1);
     } else if (this.sortOpt === 'nameDesc') {

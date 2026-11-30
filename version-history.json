@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "4.19.33",
+      "date": "30.11.2026",
+      "changes": [
+        "🔢 Werke lassen sich ohne Nummer anlegen, z. B. für Projektlieder. Sie stehen beim Sortieren nach Nummer am Ende der Liste.",
+        "↕️ Werke mit Präfix (z. B. P1, P2 …) stehen gesammelt hinter den Werken ohne Präfix statt dazwischen, auch in Auswahllisten und beim Drucken der Mappe."
+      ]
+    },
+    {
       "version": "4.19.32",
       "date": "29.11.2026",
       "changes": [
