@@ -292,6 +292,14 @@ export interface Player extends Person {
   sort_order?: number;
 }
 
+/** A person that is or was in a group (shown when it cannot be deleted). */
+export interface GroupMemberRef {
+  id: number;
+  name: string;
+  archived: boolean;
+  pending: boolean;
+}
+
 export interface Group {
   id?: number;
   created_at?: string;

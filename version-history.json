@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "4.19.34",
+      "date": "30.11.2026",
+      "changes": [
+        "🗂️ Gruppe löschen: Geht das nicht, nennt die App jetzt alle Personen, die das Löschen noch verhindern, auch archivierte Personen und offene Anmeldungen (die in der Gruppenliste nicht mitgezählt werden). Mit „Alle verschieben“ lassen sie sich auf einmal in eine andere Gruppe verschieben, danach kann die Gruppe gelöscht werden.",
+        "🐛 Schlägt das Löschen einer Gruppe fehl, kommt jetzt eine Fehlermeldung statt stillem Nichtstun."
+      ]
+    },
+    {
       "version": "4.19.33",
       "date": "30.11.2026",
       "changes": [

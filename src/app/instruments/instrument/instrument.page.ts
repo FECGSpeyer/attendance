@@ -3,7 +3,7 @@ import { AlertController, ModalController } from '@ionic/angular/lazy';
 import { AiService } from 'src/app/services/ai.service';
 import { DbService } from 'src/app/services/db.service';
 import { DefaultAttendanceType } from 'src/app/utilities/constants';
-import { GroupCategory, Group, Player } from 'src/app/utilities/interfaces';
+import { GroupCategory, Group, GroupMemberRef } from 'src/app/utilities/interfaces';
 import { Utils } from 'src/app/utilities/Utils';
 import { translate } from '@jsverse/transloco';
 
@@ -79,9 +79,16 @@ export class InstrumentPage implements OnInit {
   }
 
   async delete() {
-    const allPlayers: Player[] = await this.db.getPlayers(true);
-    if (Boolean(allPlayers.find((p: Player) => p.instrument === this.instrument.id))) {
-      Utils.showToast(translate('instruments.cannotDelete'), 'danger');
+    let members: GroupMemberRef[];
+    try {
+      // Archived people and open registrations block deletion too.
+      members = await this.db.getPeopleInGroup(this.instrument.id);
+    } catch {
+      Utils.showToast(translate('instruments.deleteFailed'), 'danger');
+      return;
+    }
+    if (members.length) {
+      await this.showBlockingMembers(members);
       return;
     }
 
@@ -95,7 +102,12 @@ export class InstrumentPage implements OnInit {
         }, {
           text: translate('common.yes'),
           handler: async () => {
-            await this.db.removeGroup(this.instrument.id);
+            try {
+              await this.db.removeGroup(this.instrument.id);
+            } catch {
+              Utils.showToast(translate('instruments.deleteFailed'), 'danger');
+              return;
+            }
             await this.modalController.dismiss({
               updated: true,
             });
@@ -104,6 +116,92 @@ export class InstrumentPage implements OnInit {
       ]
     });
 
+    await alert.present();
+  }
+
+  /** Names everyone who keeps the group from being deleted, offers to move them. */
+  private async showBlockingMembers(members: GroupMemberRef[]): Promise<void> {
+    const names = members
+      .map((m: GroupMemberRef) => m.pending
+        ? `${m.name} (${translate('instruments.memberPending')})`
+        : m.archived
+          ? `${m.name} (${translate('instruments.memberArchived')})`
+          : m.name)
+      .join(', ');
+    const others = this.db.groups().filter((g: Group) => g.id !== this.instrument.id);
+
+    const alert = await this.alertController.create({
+      header: translate('instruments.cannotDeleteTitle'),
+      message: translate('instruments.cannotDeleteMembers', { count: members.length, names }),
+      buttons: [
+        {
+          text: translate('common.cancel'),
+          role: 'cancel',
+        },
+        ...(others.length ? [{
+          text: translate('instruments.moveAll'),
+          handler: () => {
+            this.pickMoveTarget(members, others);
+          },
+        }] : []),
+      ],
+    });
+    await alert.present();
+  }
+
+  private async pickMoveTarget(members: GroupMemberRef[], others: Group[]): Promise<void> {
+    const alert = await this.alertController.create({
+      header: translate('instruments.moveTarget'),
+      inputs: others.map((g: Group, i: number) => ({
+        type: 'radio' as const,
+        label: g.name,
+        value: g.id,
+        checked: i === 0,
+      })),
+      buttons: [
+        {
+          text: translate('common.cancel'),
+          role: 'cancel',
+        },
+        {
+          text: translate('instruments.move'),
+          handler: (targetId: number) => {
+            const target = others.find((g: Group) => g.id === targetId);
+            if (target) {
+              this.confirmMove(members, target);
+            }
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  private async confirmMove(members: GroupMemberRef[], target: Group): Promise<void> {
+    const alert = await this.alertController.create({
+      header: translate('instruments.moveAll'),
+      message: translate('instruments.moveConfirm', { count: members.length, target: target.name }),
+      buttons: [
+        {
+          text: translate('common.cancel'),
+          role: 'cancel',
+        },
+        {
+          text: translate('instruments.move'),
+          handler: async () => {
+            try {
+              await this.db.movePeopleToGroup(members.map((m: GroupMemberRef) => m.id), this.instrument.id, target.id);
+            } catch {
+              Utils.showToast(translate('instruments.moveFailed'), 'danger');
+              return;
+            }
+            Utils.showToast(translate('instruments.moveDone', { count: members.length, target: target.name }));
+            // Now nobody is left: ask right away whether to delete the group.
+            await this.delete();
+          },
+        },
+      ],
+    });
     await alert.present();
   }
 

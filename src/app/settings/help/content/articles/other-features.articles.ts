@@ -130,8 +130,10 @@ Hat eine Person für das Feld noch keinen Wert, zählt der Standardwert des Feld
     id: 'other-instruments',
     title: 'Instrumente/Gruppen',
     categoryId: 'other',
-    keywords: ['stimmen verwalten', 'sektionen', 'kategorien'],
-    body: `Hier verwaltest du die [[Gruppe|Gruppen]]/Stimmen des Vereins, ihre Kategorien und die Reihenfolge, in der sie angezeigt werden.`,
+    keywords: ['stimmen verwalten', 'sektionen', 'kategorien', 'gruppe löschen', 'instrument löschen', 'personen verschieben'],
+    body: `Hier verwaltest du die [[Gruppe|Gruppen]]/Stimmen des Vereins, ihre Kategorien und die Reihenfolge, in der sie angezeigt werden.
+
+**Gruppe löschen:** Eine Gruppe lässt sich nur löschen, wenn niemand mehr zu ihr gehört. Dabei zählen auch archivierte Personen und offene Anmeldungen mit, die in der Liste nicht mitgezählt werden. Dort kann also "0 Personen" stehen, obwohl das Löschen nicht geht. Tippst du auf "Entfernen", nennt dir die App alle Personen, die das Löschen noch verhindern. Mit "Alle verschieben" wählst du eine andere Gruppe und verschiebst sie dorthin, danach kannst du die Gruppe löschen.`,
   },
   {
     id: 'other-main-group',

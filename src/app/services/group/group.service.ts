@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Group, GroupCategory, Teacher } from '../../utilities/interfaces';
+import { Group, GroupCategory, GroupMemberRef, Teacher } from '../../utilities/interfaces';
 import { Utils } from '../../utilities/Utils';
 import { supabase } from '../base/supabase';
 import { pickGroupFields, pickTeacherFields } from '../../utilities/db-helpers';
@@ -69,15 +69,62 @@ export class GroupService {
     return data;
   }
 
-  async removeGroup(id: number): Promise<Group[]> {
-    const { data } = await supabase
+  async removeGroup(id: number, tenantId: number): Promise<Group[]> {
+    const { data, error } = await supabase
       .from('instruments')
       .delete()
-      .match({ id })
+      .match({ id, tenantId })
       .select();
+
+    if (error) {
+      throw error;
+    }
 
     this.tracking.track(TrackingEvent.InstrumentRemoved);
     return data;
+  }
+
+  /**
+   * Everyone whose row still points at the group: active, archived (left)
+   * and open registrations (pending). Each of them keeps the group from
+   * being deleted.
+   */
+  async getPeopleInGroup(groupId: number, tenantId: number): Promise<GroupMemberRef[]> {
+    const { data, error } = await supabase
+      .from('player')
+      .select('id, firstName, lastName, left, pending')
+      .eq('tenantId', tenantId)
+      .eq('instrument', groupId)
+      .order('lastName')
+      .order('firstName');
+
+    if (error) {
+      throw error;
+    }
+
+    return (data ?? []).map((row: any) => ({
+      id: row.id,
+      name: `${row.firstName ?? ''} ${row.lastName ?? ''}`.trim(),
+      archived: Boolean(row.left),
+      pending: Boolean(row.pending),
+    }));
+  }
+
+  /** Moves the people still in fromGroupId to toGroupId (same tenant). */
+  async movePeopleToGroup(personIds: number[], fromGroupId: number, toGroupId: number, tenantId: number): Promise<void> {
+    if (!personIds.length || fromGroupId === toGroupId) {
+      return;
+    }
+    const { error } = await supabase
+      .from('player')
+      .update({ instrument: toGroupId })
+      .in('id', personIds)
+      .eq('instrument', fromGroupId)
+      .eq('tenantId', tenantId);
+
+    if (error) {
+      throw error;
+    }
   }
 
   // Group Categories

@@ -109,8 +109,10 @@ If a person has no value for the field yet, the field's default value counts, ju
   },
   'other-instruments': {
     title: 'Instruments/groups',
-    keywords: ['manage voices', 'sections', 'categories'],
-    body: `Here you manage the club's [[Group|groups]]/voices, their categories and the order in which they are shown.`,
+    keywords: ['manage voices', 'sections', 'categories', 'delete group', 'delete instrument', 'move people'],
+    body: `Here you manage the club's [[Group|groups]]/voices, their categories and the order in which they are shown.
+
+**Deleting a group:** A group can only be deleted when nobody belongs to it any more. Archived people and open registrations count too, even though the list does not count them. So the list may say "0 people" and deleting still does not work. When you tap "Remove", the app names everyone who still keeps the group from being deleted. With "Move everyone" you pick another group and move them there; after that you can delete the group.`,
   },
   'other-main-group': {
     title: 'What is the main group for?',

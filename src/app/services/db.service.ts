@@ -8,7 +8,7 @@ import { environment } from 'src/environments/environment';
 import { AttendanceStatus, DEFAULT_IMAGE, PlayerHistoryType, Role, SUPER_DEVELOPER_EMAIL, SupabaseTable } from '../utilities/constants';
 import { Attendance, ExtraField, FieldSelection, History, Group, Person, Plan, Player, PlayerHistoryEntry, Song, Teacher, Tenant, TenantUser, Viewer, PersonAttendance, NotificationConfig, Parent, Admin, Organisation, AttendanceType, ShiftPlan, ShiftDefinition, Church, SongCategory, CrossTenantPersonAttendance, TenantRolePermission, PlayerAbsence, DashboardCardConfig, DEFAULT_DASHBOARD_CARDS, AgendaItem, AgendaItemHistoryEntry, Protocol, ProtocolOutcome, Task } from '../utilities/interfaces';
 import { isInAnyCircle, isTeamLeaderRole, isTeamOrgEnabled } from '../team-organization/team-org.utils';
-import { SongFile } from '../utilities/interfaces';
+import { GroupMemberRef, SongFile } from '../utilities/interfaces';
 import { Database } from '../utilities/supabase';
 import { Utils } from '../utilities/Utils';
 import { attendanceHasEnded } from '../utilities/plan-days';
@@ -2636,9 +2636,18 @@ export class DbService {
 
   async removeGroup(id: number): Promise<Group[]> {
     this.checkDemoRestriction();
-    const data = await this.groupSvc.removeGroup(id);
+    const data = await this.groupSvc.removeGroup(id, this.tenant().id);
     this.groups.set(await this.getGroups());
     return data;
+  }
+
+  async getPeopleInGroup(groupId: number): Promise<GroupMemberRef[]> {
+    return this.groupSvc.getPeopleInGroup(groupId, this.tenant().id);
+  }
+
+  async movePeopleToGroup(personIds: number[], fromGroupId: number, toGroupId: number): Promise<void> {
+    this.checkDemoRestriction();
+    await this.groupSvc.movePeopleToGroup(personIds, fromGroupId, toGroupId, this.tenant().id);
   }
 
   async addAttendance(attendance: Attendance): Promise<number> {
