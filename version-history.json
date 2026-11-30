@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.35",
+      "date": "30.11.2026",
+      "changes": [
+        "🔒 Ablaufpläne, die in der Gemeinde App noch nicht veröffentlicht sind, werden in Attendix nirgends mehr angezeigt, auch nicht Admins und Verantwortlichen: nicht unter den ORG-Plänen, nicht im Termin und nicht in der Terminliste. Im Editor ist ein solcher Plan gesperrt und lässt sich nicht ändern oder überschreiben. Auch Export und „In die Gemeinde App senden“ gibt es für ihn nicht."
+      ]
+    },
+    {
       "version": "4.19.34",
       "date": "30.11.2026",
       "changes": [

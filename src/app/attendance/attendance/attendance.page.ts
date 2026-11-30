@@ -28,6 +28,7 @@ import { Subscription } from 'rxjs';
 import { TrackingEvent, TrackingService } from 'src/app/services/tracking/tracking.service';
 import { OfflineQueueService } from 'src/app/services/offline-queue/offline-queue.service';
 import { allPlans, planDate, planLabel, todayPlanIndex } from 'src/app/utilities/plan-days';
+import { isPlanPublished } from 'src/app/utilities/plan-published';
 import { openPlanShareSheet } from 'src/app/planning/plan-share-sheet/plan-share-sheet.component';
 import { DutyAssignModalComponent, DutyCandidate } from 'src/app/duty/duty-assign-modal/duty-assign-modal.component';
 import { dutyFill, dutyFillColor, dutyRequired, dutyStateAfterStatus, isCancelled, isDutyType, matchingUnavailability, occupiesDuty } from 'src/app/utilities/duty';
@@ -1144,6 +1145,14 @@ export class AttendancePage implements OnInit, OnDestroy {
     return allPlans(this.attendance)[this.planIndex] ?? this.attendance?.plan;
   }
 
+  /**
+   * "Unveröffentlicht" in the Gemeinde App: such a plan is discreet, so it is neither shown here
+   * nor exported or sent anywhere.
+   */
+  get planHidden(): boolean {
+    return !!this.attendance?.plan && !isPlanPublished(this.shownPlan);
+  }
+
   shownPlanDate(): dayjs.Dayjs {
     return planDate(this.attendance, this.planIndex);
   }
@@ -1476,7 +1485,7 @@ export class AttendancePage implements OnInit, OnDestroy {
   }
 
   async sendToGemeindeApp(): Promise<void> {
-    const hasPlan = !!this.attendance.plan || this.planLabels.length > 0;
+    const hasPlan = (!!this.attendance.plan || this.planLabels.length > 0) && !this.planHidden;
     const choose = (what: 'card' | 'pdf' | 'image') => () => { void this.sendToGemeindeAppAs(what); };
     const sheet = await this.actionSheetController.create({
       header: translate('gemeindeAppChat.what'),

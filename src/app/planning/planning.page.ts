@@ -18,7 +18,7 @@ import { translate } from '@jsverse/transloco';
 import { beamerActive, ensureFieldUids, gemeindeAppLinked, needsBeamer } from '../utilities/plan-beamer';
 import { PlanFieldEditComponent, PlanFieldEditResult } from './plan-field-edit/plan-field-edit.component';
 import { RealtimeChannel } from '@supabase/supabase-js';
-import { stableJson } from '../utilities/plan-published';
+import { isPlanPublished, stableJson } from '../utilities/plan-published';
 
 /** A row of the editor list: a field, or the "Unterpunkt hinzufügen" row closing an open block. */
 interface PlanRow {
@@ -434,10 +434,14 @@ export class PlanningPage implements OnInit, OnDestroy {
     this.watchPlan();
   }
 
-  /** Unpublished in the Gemeinde App: only editors see the plan until it is published there. */
-  get planUnpublished(): boolean {
+  /**
+   * Unpublished in the Gemeinde App: such a plan is discreet (only its creator and the people and
+   * groups picked there see it), so Attendix neither shows nor changes it, not even in the editor.
+   * Saving is blocked as well, so an unpublished plan is never overwritten from here.
+   */
+  get planLocked(): boolean {
     const att = this.attendances.find((a: Attendance) => a.id === this.attendance);
-    return !!allPlans(att)[this.planIndex]?.unpublished;
+    return !isPlanPublished(allPlans(att)[this.planIndex] ?? att?.plan ?? { unpublished: false });
   }
 
   ngOnDestroy() {
@@ -1295,6 +1299,7 @@ export class PlanningPage implements OnInit, OnDestroy {
   }
 
   async updateAttendance() {
+    if (this.planLocked) { return; }
     if (this.attendances.length && this.attendance) {
       if (!this.validate(false)) {
         return;

@@ -9,6 +9,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { format, isSameDay, parseISO } from 'date-fns';
 import dayjs from 'dayjs';
 import { attendanceHasEnded, attendanceIsRunning, isMultiDay } from '../../utilities/plan-days';
+import { isPlanPublished } from '../../utilities/plan-published';
 import { EventMonthGroup, PAST_PREVIEW_COUNT, eventDay, eventMeta, eventTimeRange, eventWeekday, groupByMonth, percentageColor } from '../../utilities/event-list';
 import 'dayjs/locale/de';
 import { DbService } from 'src/app/services/db.service';
@@ -712,7 +713,8 @@ export class AttListPage implements OnInit {
   hasPlan(att: Attendance): boolean {
     // Beobachter never see the Ablaufplan.
     if (this.db.tenantUser()?.role === Role.VIEWER) { return false; }
-    return (att.plan?.fields?.length ?? 0) > 0;
+    // Unpublished plans (Gemeinde App) are discreet: Attendix does not show them at all.
+    return (att.plan?.fields?.length ?? 0) > 0 && isPlanPublished(att.plan);
   }
 
   /** Opens the Ablaufplan read-only; a Termin running today starts in live mode. */

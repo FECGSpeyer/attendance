@@ -2,9 +2,11 @@
   <ion-toolbar>
     <ion-title>{{ 'attendance.createRunSheet' | transloco }}</ion-title>
     <ion-buttons slot="end">
-      <ion-button (click)="shareCurrentPlan(false)" fill="clear">
-        <ion-icon slot="icon-only" name="link-outline"></ion-icon>
-      </ion-button>
+      @if (!planLocked) {
+        <ion-button (click)="shareCurrentPlan(false)" fill="clear">
+          <ion-icon slot="icon-only" name="link-outline"></ion-icon>
+        </ion-button>
+      }
       <ion-button (click)="dismiss()">
         <ion-icon slot="icon-only" name="close"></ion-icon>
       </ion-button>
@@ -49,24 +51,18 @@
               <ion-label>{{ 'planning.orgPlan' | transloco }}</ion-label>
             </ion-toggle>
           </ion-item>
-          @if (isOrgPlan && planUnpublished) {
-            <ion-item lines="none">
-              <ion-icon name="eye-off-outline" slot="start" color="warning"></ion-icon>
-              <ion-label class="ion-text-wrap">
-                <p>{{ 'planning.unpublishedHint' | transloco }}</p>
-              </ion-label>
-            </ion-item>
-          }
         }
-        <ion-item lines="none">
-          <ion-input autocapitalize="sentences"
-            [label]="'planning.headingLabel' | transloco"
-            labelPlacement="stacked"
-            [(ngModel)]="planTitle"
-            (ionBlur)="updateAttendance()"
-            [placeholder]="'planning.defaultTitle' | transloco">
-          </ion-input>
-        </ion-item>
+        @if (!planLocked) {
+          <ion-item lines="none">
+            <ion-input autocapitalize="sentences"
+              [label]="'planning.headingLabel' | transloco"
+              labelPlacement="stacked"
+              [(ngModel)]="planTitle"
+              (ionBlur)="updateAttendance()"
+              [placeholder]="'planning.defaultTitle' | transloco">
+            </ion-input>
+          </ion-item>
+        }
       }
       @if (hasBranding()) {
         <ion-item lines="none">
@@ -92,6 +88,22 @@
     </ion-item-group>
   </ion-list>
 
+  @if (planLocked) {
+    <ion-list [inset]="true">
+      <ion-list-header>
+        <ion-label>{{ 'planning.runSheet' | transloco }}</ion-label>
+      </ion-list-header>
+      @if (planLabels.length > 1) {
+        <app-plan-chips [labels]="planLabels" [selected]="planIndex" (selectedChange)="selectPlan($event)"></app-plan-chips>
+      }
+      <ion-item lines="none">
+        <ion-icon name="eye-off-outline" slot="start" color="warning"></ion-icon>
+        <ion-label class="ion-text-wrap">
+          <p>{{ 'planning.lockedHint' | transloco }}</p>
+        </ion-label>
+      </ion-item>
+    </ion-list>
+  } @else {
   <ion-list [inset]="true">
     <ion-list-header>
       <ion-label>{{ 'planning.runSheet' | transloco }}</ion-label>
@@ -361,6 +373,7 @@
   }
 </ion-item-group>
 </ion-list>
+  }
 
 <ion-modal [isOpen]="isPlanModalOpen" #planModal trigger="trigger-button" handle-behavior="none" [breakpoints]="[0, 1]"
   [initialBreakpoint]="1">
@@ -450,9 +463,11 @@
   </ng-template>
 </ion-modal>
 
-<ion-fab horizontal="end" vertical="bottom" slot="fixed">
-  <ion-fab-button (click)="showOptions()">
-    <ion-icon name="ellipsis-horizontal"></ion-icon>
-  </ion-fab-button>
-</ion-fab>
+@if (!planLocked) {
+  <ion-fab horizontal="end" vertical="bottom" slot="fixed">
+    <ion-fab-button (click)="showOptions()">
+      <ion-icon name="ellipsis-horizontal"></ion-icon>
+    </ion-fab-button>
+  </ion-fab>
+}
 </ion-content>
