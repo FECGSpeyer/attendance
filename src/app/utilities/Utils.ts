@@ -754,10 +754,12 @@ export class Utils {
       lineWidth: 0,
     };
 
-    const columnStyles = props.sideBySide ? {
-      0: { cellWidth: 20 },
-    } : {
-      0: { cellWidth: 28 },
+    // Dauer column: 'wrap' sizes it to its widest cell, so neither the header
+    // nor a value like "10 min" breaks onto a second line.
+    const durationColumn = hasConductors ? 3 : 2;
+    const columnStyles: { [key: number]: any } = {
+      0: { cellWidth: props.sideBySide ? 20 : 28 },
+      [durationColumn]: { cellWidth: 'wrap' },
     };
 
     // ---- shared autotable hooks (used by both the A4 and side-by-side tables) ----

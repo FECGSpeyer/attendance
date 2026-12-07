@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.38",
+      "date": "7.12.2026",
+      "changes": [
+        "🐛 Ablaufplan als PDF: Die Spalte „Dauer“ ist jetzt breit genug, Überschrift und Minuten stehen wieder in einer Zeile."
+      ]
+    },
+    {
       "version": "4.19.37",
       "date": "7.12.2026",
       "changes": [
