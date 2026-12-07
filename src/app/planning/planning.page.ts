@@ -1667,6 +1667,75 @@ export class PlanningPage implements OnInit, OnDestroy {
     return this.db.organisation()?.default_fields ?? [];
   }
 
+  /** Earlier Termine of the same Terminart whose main Ablauf has items, newest first. */
+  get copySources(): Attendance[] {
+    const current = this.currentAtt;
+    if (!current) { return []; }
+    const day = dayjs(current.date);
+    return this.attendances
+      .filter(a => a.id !== current.id && a.type_id === current.type_id && dayjs(a.date).isBefore(day)
+        && (a.plan?.fields ?? []).some(f => !f.agendaItemId && f.id !== AGENDA_ITEMS_PLACEHOLDER_ID))
+      .sort((a, b) => dayjs(b.date).valueOf() - dayjs(a.date).valueOf())
+      .slice(0, 20);
+  }
+
+  /** "Ablauf von anderem Termin übernehmen": pick an earlier Termin (the newest is preselected), then copy its Ablauf. */
+  async copyFromAttendance(popover?: IonPopover) {
+    await popover?.dismiss();
+    const sources = this.copySources;
+    if (!sources.length) {
+      Utils.showToast(translate('planning.copyFromNone'), 'warning');
+      return;
+    }
+    const alert = await this.alertController.create({
+      header: translate('planning.copyFromTitle'),
+      inputs: sources.map((a, i) => ({
+        type: 'radio' as const,
+        label: `${dayjs(a.date).format(dateFmt())} · ${this.getAttTypeText(a)} · ${translate('planning.copyFromCount', { count: this.copyableFields(a.plan).length })}`,
+        value: a.id,
+        checked: i === 0,
+      })),
+      buttons: [
+        { text: translate('common.cancel'), role: 'cancel' },
+        { text: translate('planning.copyFromApply'), role: 'confirm' },
+      ],
+    });
+    await alert.present();
+    const { data, role } = await alert.onDidDismiss();
+    if (role !== 'confirm') { return; }
+    const source = sources.find(a => a.id === data?.values);
+    if (!source?.plan) { return; }
+    if (this.selectedFields.length && !(await this.confirmReplace(source))) { return; }
+    this.selectedFields = this.copyableFields(source.plan);
+    if (source.plan.time) { this.time = source.plan.time; }
+    this.calculateEnd();
+    Utils.showToast(translate('planning.copyFromDone', { date: dayjs(source.date).format(dateFmt()) }), 'success');
+  }
+
+  /** Rows of [plan] without TOPs, Tagesordnung marker and SongBeamer links (those belong to their Termin). */
+  private copyableFields(plan?: Plan): FieldSelection[] {
+    return (plan?.fields ?? [])
+      .filter(f => !f.agendaItemId && f.id !== AGENDA_ITEMS_PLACEHOLDER_ID)
+      .map(f => {
+        const { uid: _uid, beamerFile: _beamer, ...rest } = f;
+        return { ...rest };
+      });
+  }
+
+  private async confirmReplace(source: Attendance): Promise<boolean> {
+    const alert = await this.alertController.create({
+      header: translate('planning.copyFromReplaceTitle'),
+      message: translate('planning.copyFromReplaceMessage', { count: this.selectedFields.length, date: dayjs(source.date).format(dateFmt()) }),
+      buttons: [
+        { text: translate('common.cancel'), role: 'cancel' },
+        { text: translate('planning.copyFromReplace'), role: 'confirm' },
+      ],
+    });
+    await alert.present();
+    const { role } = await alert.onDidDismiss();
+    return role === 'confirm';
+  }
+
   applyTemplate(template: Plan, popover: IonPopover) {
     popover.dismiss();
     this.selectedFields = this.resolvePlaceholderFields(template.fields);

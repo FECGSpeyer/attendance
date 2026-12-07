@@ -13,6 +13,19 @@ export const PLANNING_EN: Record<string, HelpArticleTranslation> = {
 
 With "Reset" you can return to the default programme items of the event type at any time; changes you have made are lost.`,
   },
+  'plan-copy-from-event': {
+    title: 'Copy the run sheet from an earlier event',
+    keywords: ['copy', 'take over', 'last rehearsal', 'last time', 'like last week', 'previous event', 'copy run sheet', 'copy plan', 'duplicate', 'reuse', 'warm-up'],
+    body: `If a rehearsal usually runs the same way, you don't have to build the [[Run sheet|run sheet]] from scratch each time. Just copy the schedule of an earlier event and then change only what is different, for example who leads the warm-up.
+
+**How it works:** Under "Planning", open the event you are planning. Tap **+** in the schedule and then **Copy run sheet from another event**. You see the earlier events of the same type that already have a run sheet, with the newest one preselected. Tap **Copy**.
+
+**What is copied:** all programme items with duration, leader, info text, pieces and programme blocks, plus the start time. Agenda topics belong to their event and are not copied.
+
+**Existing run sheet:** If the event already has items, the app asks first whether to replace them. The earlier event stays unchanged.
+
+Afterwards the run sheet can be edited as usual: tap an item to change its leader, for example.`,
+  },
   'plan-multiple': {
     title: 'Several run sheets for one event',
     keywords: ['several plans', 'another plan', 'multi-day', 'retreat', 'weekend', 'day', 'day plan', 'per day', 'second run sheet'],

@@ -183,6 +183,13 @@
               }
             }
           }
+          @if (attendance && copySources.length) {
+            <ion-item-divider></ion-item-divider>
+            <ion-item button lines="none" (click)="copyFromAttendance(addPopover)">
+              <ion-icon name="duplicate-outline" slot="start" color="primary"></ion-icon>
+              <ion-label>{{ 'planning.copyFrom' | transloco }}</ion-label>
+            </ion-item>
+          }
           @if (attendance) {
             <ion-item-divider></ion-item-divider>
             <ion-item button lines="none" (click)="addPlan(addPopover)">

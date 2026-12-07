@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.37",
+      "date": "7.12.2026",
+      "changes": [
+        "📋 Ablauf von einem früheren Termin übernehmen: Im Ablaufplan über „+“ › „Ablauf von anderem Termin übernehmen“ wählst du eine frühere Probe derselben Art (die neueste ist vorausgewählt). Alle Punkte mit Zeiten, Ausführung und Werken werden kopiert, danach änderst du nur noch, was anders ist, zum Beispiel wer das Einsingen macht. Steht schon ein Ablauf im Termin, fragt die App vorher nach."
+      ]
+    },
+    {
       "version": "4.19.36",
       "date": "7.12.2026",
       "changes": [
