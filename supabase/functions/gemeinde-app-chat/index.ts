@@ -9,7 +9,16 @@
 //        -> { linked, chats: [{ id, title }] }       chats the user may write to
 // POST { action: 'card', tenantId, chatId, attendanceId, text? }
 // POST { action: 'file', tenantId, chatId, url, name, contentType?, text? }
+// POST { action: 'text', tenantId, chatId, text }  (a link to a Werk, a plan)
 //        -> { ok: true }                              (the Gemeinde App creates the message)
+// POST { action: 'connect', tenantId }
+//        -> { linked: true, name } | { linked: false, code, url, expiresAt }
+// POST { action: 'connect_status', tenantId } -> { linked, name? }
+//
+// The Gemeinde App finds the sender by (since 4.19.36) a fixed link to this Attendix account, the
+// Microsoft account (app_metadata.msoid), the person assignment of the group (personId) and the
+// e-mail address. When nothing fits it answers with code `attendix_kein_konto`; this function then
+// answers { error: 'no_account' } and the app offers "Mit der Gemeinde App verbinden" (connect).
 //
 // Only leaders of the group (roles of MANAGER_ROLES, like the Telegram card) may send. The call to
 // the Gemeinde App is signed: header X-Attendix-Signature "t=<seconds>,v1=<hex>", HMAC-SHA256 over
@@ -20,7 +29,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const MANAGER_ROLES = [1, 4, 5, 8, 9];
-const ACTIONS: Record<string, string> = { chats: 'chats', card: 'karte', file: 'datei' };
+const ACTIONS: Record<string, string> = {
+  chats: 'chats', card: 'karte', file: 'datei', text: 'text', connect: 'verbinden', connect_status: 'verbunden',
+};
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -78,8 +89,18 @@ Deno.serve(async (req) => {
   const url = org?.fecg_link_enabled ? eingangUrl(org.gemeinde_app_webhook_url, action) : null;
   if (!org || !url || !org.gemeinde_app_key_hash) { return json({ linked: false, chats: [] }); }
 
-  // The Gemeinde App only needs what it checks itself; the role was checked here.
-  const payload: Record<string, unknown> = { tenantId, email: user.email };
+  // The Gemeinde App only needs what it checks itself; the role was checked here. Account, Microsoft
+  // account and the person in this group let it recognise senders with another e-mail address.
+  const { data: person } = await supabase.from('player').select('id')
+    .eq('tenantId', tenantId).eq('appId', user.id).limit(1).maybeSingle();
+  const msOid = (user.app_metadata as Record<string, unknown> | undefined)?.msoid;
+  const payload: Record<string, unknown> = {
+    tenantId,
+    email: user.email,
+    userId: user.id,
+    ...(typeof msOid === 'string' && msOid ? { msOid } : {}),
+    ...(person?.id ? { personId: person.id } : {}),
+  };
   for (const k of ['chatId', 'attendanceId', 'url', 'name', 'contentType', 'text']) {
     if (body && body[k] !== undefined && body[k] !== null) { payload[k] = body[k]; }
   }
@@ -101,6 +122,7 @@ Deno.serve(async (req) => {
   const answer = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = answer?.error?.message ?? answer?.detail ?? null;
+    if (answer?.error?.code === 'attendix_kein_konto') { return json({ error: 'no_account', message }, 403); }
     if (response.status === 404 && action === 'chats') { return json({ linked: false, chats: [], message }); }
     return json({ error: 'failed', message }, response.status === 403 ? 403 : response.status === 404 ? 404 : 502);
   }

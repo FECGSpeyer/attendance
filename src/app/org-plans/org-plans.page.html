@@ -76,6 +76,12 @@
               <p class="tenant-label">{{ getPlanTenantLabel(entry) }}</p>
             }
           </ion-label>
+          @if (canSendToGemeindeApp) {
+            <ion-button slot="end" fill="clear" color="medium" [attr.aria-label]="'gemeindeAppChat.sendTo' | transloco"
+              (click)="$event.stopPropagation(); sendToGemeindeApp(entry)">
+              <ion-icon slot="icon-only" name="chatbubbles-outline"></ion-icon>
+            </ion-button>
+          }
           @if (entry.kind === 'adhoc') {
             <ion-button slot="end" fill="clear" color="medium"
               (click)="$event.stopPropagation(); deleteAdHocPlan(entry)">

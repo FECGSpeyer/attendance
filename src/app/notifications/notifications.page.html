@@ -42,6 +42,21 @@
         <ion-button color="danger" (click)="disconnectTelegram()">{{ 'notif.disconnect' | transloco }}</ion-button>
         }
       </ion-item>
+      @if (canSendToGemeindeApp) {
+      <ion-item>
+        <ion-label class="ion-text-wrap">
+          <h2>{{ 'gemeindeAppChat.profileTitle' | transloco }}</h2>
+          @if (gemeindeAppName !== null) {
+          <ion-note color="success">{{ 'gemeindeAppChat.profileConnected' | transloco: { name: gemeindeAppName } }}</ion-note>
+          } @else {
+          <p>{{ 'gemeindeAppChat.profileHint' | transloco }}</p>
+          }
+        </ion-label>
+        @if (gemeindeAppName === null) {
+        <ion-button (click)="connectGemeindeApp()">{{ 'gemeindeAppChat.profileConnect' | transloco }}</ion-button>
+        }
+      </ion-item>
+      }
       @if (isNative) {
       <ion-item lines="none">
         <ion-toggle [(ngModel)]="notificationConfig.push_enabled" (ionChange)="togglePush()"

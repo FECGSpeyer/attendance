@@ -19,7 +19,7 @@ import { DefaultAttendanceType, AttendanceStatus, Role, ATTENDANCE_STATUS_MAPPIN
 import { Attendance, ExtraField, FieldSelection, Person, PersonAttendance, Song, History, Group, GroupCategory, AttendanceType, ChecklistItem, RegistrationField, AGENDA_ITEMS_PLACEHOLDER_ID, Protocol, Task, Plan } from 'src/app/utilities/interfaces';
 import { AgendaPickerComponent } from 'src/app/agenda-items/agenda-picker/agenda-picker.component';
 import { fieldDisplayName, isEditedAfterPublish, topNumbers } from 'src/app/team-organization/team-org.utils';
-import { GemeindeAppChatService, canSendToGemeindeApp } from 'src/app/services/gemeinde-app-chat/gemeinde-app-chat.service';
+import { GemeindeAppChatService, GemeindeAppOption, canSendToGemeindeApp } from 'src/app/services/gemeinde-app-chat/gemeinde-app-chat.service';
 import { Utils } from 'src/app/utilities/Utils';
 import { promptAttendanceDateChange } from 'src/app/utilities/attendance-date-dialog';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -1397,10 +1397,12 @@ export class AttendancePage implements OnInit, OnDestroy {
         currentLabel: labels[this.planIndex],
         planCount: labels.length,
         hasChatId: Boolean(this.db.tenantUser()?.telegram_chat_id),
+        hasGemeindeApp: this.canSendToGemeindeApp,
       });
       if (!choice) { return; }
       const all = choice.scope === 'all';
       switch (choice.action) {
+        case 'gemeindeapp': return this.openGemeindeApp(all, false);
         case 'pdf': return this.exportPlan(false, all);
         case 'pdf2x': return this.exportPlan(true, all);
         case 'telegram': return this.send(false, false, all);
@@ -1437,6 +1439,11 @@ export class AttendancePage implements OnInit, OnDestroy {
           icon: 'image-outline',
           handler: () => this.send(true),
         },
+        ...(this.canSendToGemeindeApp ? [{
+          text: translate('gemeindeAppChat.sendTo'),
+          icon: 'chatbubbles-outline',
+          handler: () => { void this.openGemeindeApp(false, false); },
+        }] : []),
         { text: translate('common.cancel'), role: 'cancel' },
       ],
     });
@@ -1484,42 +1491,38 @@ export class AttendancePage implements OnInit, OnDestroy {
     return canSendToGemeindeApp(this.db.organisation(), this.db.tenantUser()?.role);
   }
 
+  /** Termin ⋮ "In die Gemeinde App senden": the attendance card, or the plan as PDF/image. */
   async sendToGemeindeApp(): Promise<void> {
-    const hasPlan = (!!this.attendance.plan || this.planLabels.length > 0) && !this.planHidden;
-    const choose = (what: 'card' | 'pdf' | 'image') => () => { void this.sendToGemeindeAppAs(what); };
-    const sheet = await this.actionSheetController.create({
-      header: translate('gemeindeAppChat.what'),
-      buttons: [
-        { text: translate('gemeindeAppChat.card'), icon: 'checkmark-done-outline', handler: choose('card') },
-        ...(hasPlan ? [
-          { text: translate('gemeindeAppChat.pdf'), icon: 'document-outline', handler: choose('pdf') },
-          { text: translate('gemeindeAppChat.image'), icon: 'image-outline', handler: choose('image') },
-        ] : []),
-        { text: translate('common.cancel'), role: 'cancel' },
-      ],
-    });
-    await sheet.present();
+    await this.openGemeindeApp(false, true);
   }
 
-  private async sendToGemeindeAppAs(what: 'card' | 'pdf' | 'image'): Promise<void> {
-    const tenantId = this.db.tenant().id;
-    const chatId = await this.gemeindeAppChat.pickChat(tenantId);
-    if (!chatId) { return; }
-    if (what === 'card') {
-      await this.gemeindeAppChat.sendCard(tenantId, chatId, this.attendance.id);
-      return;
+  /** The plan (this one or all) into a Gemeinde App chat; with the card from the Termin menu. */
+  private async openGemeindeApp(all: boolean, withCard: boolean): Promise<void> {
+    const hasPlan = (!!this.attendance.plan || this.planLabels.length > 0) && !this.planHidden;
+    const build = (asImage: boolean, sideBySide: boolean) => async () =>
+      GemeindeAppChatService.planFile(await this.buildPlanFile(asImage, sideBySide, all));
+    const options: GemeindeAppOption[] = [];
+    if (withCard) {
+      options.push({ id: 'card', label: translate('gemeindeAppChat.card'), kind: 'card', attendanceId: this.attendance.id });
     }
-    const loading = await this.loadingController.create();
-    await loading.present();
-    let file: Awaited<ReturnType<AttendancePage['buildPlanFile']>>;
-    try {
-      file = await this.buildPlanFile(what === 'image', false, false);
-    } finally {
-      await loading.dismiss();
+    if (hasPlan) {
+      options.push(
+        { id: 'pdf', label: translate('gemeindeAppChat.pdfShort'), kind: 'file', build: build(false, false) },
+        { id: 'pdf2x', label: translate('gemeindeAppChat.pdfA5'), kind: 'file', build: build(false, true) },
+      );
+      if (!all) {
+        options.push({ id: 'image', label: translate('gemeindeAppChat.imageShort'), kind: 'file', build: build(true, false) });
+      }
     }
-    if (!file) { return; }
-    const extension = file.asImage ? '.png' : '.pdf';
-    await this.gemeindeAppChat.sendBlob(tenantId, chatId, file.blob, file.name, extension, file.asImage ? 'image/png' : 'application/pdf');
+    if (!options.length) { return; }
+    const type = this.db.attendanceTypes().find(t => t.id === this.attendance.type_id);
+    await this.gemeindeAppChat.open({
+      title: Utils.getPlanningTitle(type, this.attendance.typeInfo),
+      subtitle: [this.gemeindeAppChat.dateLabel(this.attendance.date), all ? translate('planning.allPlans', { count: this.planLabels.length }) : this.planLabels[this.planIndex]]
+        .filter(Boolean).join(' · '),
+      icon: withCard ? 'checkmark-done-outline' : 'document-text-outline',
+      options,
+    });
   }
 
   async editPlan() {

@@ -1,6 +1,6 @@
 import { dateFmt } from '../i18n/languages';
 import { songTitle, songNumberLabel } from '../utilities/song-sort';
-import { Component, Input, OnDestroy, OnInit } from '@angular/core';
+import { Component, Input, OnDestroy, OnInit, inject } from '@angular/core';
 import { ActionSheetButton, ActionSheetController, AlertController, IonItemSliding, IonModal, IonPopover, ItemReorderEventDetail, ModalController } from '@ionic/angular/lazy';
 import { Capacitor } from '@capacitor/core';
 import dayjs from 'dayjs';
@@ -15,6 +15,7 @@ import { AgendaPickerComponent } from '../agenda-items/agenda-picker/agenda-pick
 import { allPlans, dayOptions, isMultiDay, nextFreeDay, planDay, planLabel, planSubtitle, splitPlans } from '../utilities/plan-days';
 import { blockTemplateFrom, childrenOf, cloneBlock, groupDuration, isGroupHead, lastIndexOfGroup, moveRow, newGroupHead, normalizeGroups } from '../utilities/plan-groups';
 import { translate } from '@jsverse/transloco';
+import { GemeindeAppChatService, canSendToGemeindeApp } from '../services/gemeinde-app-chat/gemeinde-app-chat.service';
 import { beamerActive, ensureFieldUids, gemeindeAppLinked, needsBeamer } from '../utilities/plan-beamer';
 import { PlanFieldEditComponent, PlanFieldEditResult } from './plan-field-edit/plan-field-edit.component';
 import { RealtimeChannel } from '@supabase/supabase-js';
@@ -232,6 +233,8 @@ export class PlanningPage implements OnInit, OnDestroy {
     return this.planLabelsCache;
   }
 
+  private gemeindeAppChat = inject(GemeindeAppChatService);
+
   constructor(
     private modalController: ModalController,
     public db: DbService,
@@ -380,7 +383,12 @@ export class PlanningPage implements OnInit, OnDestroy {
     if (!this.validate()) {
       return;
     }
+    const { blob, name } = await this.buildPlanBlob(asImage, sideBySide);
+    this.db.sendPlanPerTelegram(blob, name, asImage);
+  }
 
+  /** The plan as it stands in the editor, as PDF or PNG (Telegram, Gemeinde App). */
+  private async buildPlanBlob(asImage: boolean, sideBySide: boolean): Promise<{ blob: Blob; name: string }> {
     const name: string = this.attendance ? dayjs(this.attendances.find((att: Attendance) => att.id === this.attendance).date).format('DD_MM_YYYY') : dayjs().format('DD_MM_YYYY');
     const planningTitle = this.getEffectivePlanTitle();
     const branding = this.includeBranding
@@ -398,7 +406,33 @@ export class PlanningPage implements OnInit, OnDestroy {
       branding,
       dateLabel: this.currentPlanSubtitle(),
     }, planningTitle);
-    this.db.sendPlanPerTelegram(blob, `${planningTitle.replace('(', '').replace(')', '')}_${name}${sideBySide ? '_2x' : ''}`, asImage);
+    return { blob, name: `${planningTitle.replace('(', '').replace(')', '')}_${name}${sideBySide ? '_2x' : ''}` };
+  }
+
+  /** "In die Gemeinde App senden" (FECG): the plan as PDF, PDF A5 or image into a chat. */
+  async sendToGemeindeApp(): Promise<void> {
+    if (!this.validate()) {
+      return;
+    }
+    const build = (asImage: boolean, sideBySide: boolean) => async () => {
+      const { blob, name } = await this.buildPlanBlob(asImage, sideBySide);
+      return GemeindeAppChatService.planFile(blob ? { blob, name, asImage } : null);
+    };
+    const date = this.attendance ? this.attendances.find((att: Attendance) => att.id === this.attendance)?.date : undefined;
+    await this.gemeindeAppChat.open({
+      title: this.getEffectivePlanTitle(),
+      subtitle: this.gemeindeAppChat.dateLabel(date),
+      icon: 'document-text-outline',
+      options: [
+        { id: 'pdf', label: translate('gemeindeAppChat.pdfShort'), kind: 'file', build: build(false, false) },
+        { id: 'pdf2x', label: translate('gemeindeAppChat.pdfA5'), kind: 'file', build: build(false, true) },
+        { id: 'image', label: translate('gemeindeAppChat.imageShort'), kind: 'file', build: build(true, false) },
+      ],
+    });
+  }
+
+  get canSendToGemeindeApp(): boolean {
+    return canSendToGemeindeApp(this.db.organisation(), this.db.tenantUser()?.role);
   }
 
   private resolveOrgPlan(attendance: Attendance | undefined): boolean {
@@ -1113,6 +1147,12 @@ export class PlanningPage implements OnInit, OnDestroy {
         buttons.push({
           text: translate('attendance.telegramImage'),
           handler: () => this.send(true)
+        });
+      }
+      if (this.canSendToGemeindeApp) {
+        buttons.push({
+          text: translate('gemeindeAppChat.sendTo'),
+          handler: () => { void this.sendToGemeindeApp(); }
         });
       }
     }

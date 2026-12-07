@@ -14,6 +14,7 @@ import { supabase } from '../services/base/supabase';
 import { environment } from 'src/environments/environment';
 import { translate } from '@jsverse/transloco';
 import { isPlanPublished } from '../utilities/plan-published';
+import { GemeindeAppChatService, GemeindeAppOption, canSendToGemeindeApp } from '../services/gemeinde-app-chat/gemeinde-app-chat.service';
 
 interface OrgPlanRow {
   kind: 'attendance';
@@ -40,6 +41,7 @@ export class OrgPlansPage implements OnInit {
   private modalController = inject(ModalController);
   private actionSheetController = inject(ActionSheetController);
   private alertController = inject(AlertController);
+  private gemeindeAppChat = inject(GemeindeAppChatService);
 
   public plans: PlanEntry[] = [];
   public upcomingPlans: PlanEntry[] = [];
@@ -170,6 +172,52 @@ export class OrgPlansPage implements OnInit {
       });
       await modal.present();
     }
+  }
+
+  get canSendToGemeindeApp(): boolean {
+    return canSendToGemeindeApp(this.db.organisation(), this.db.tenantUser()?.role);
+  }
+
+  /** "In die Gemeinde App senden" straight from the list: the plan as PDF/image, or the public link. */
+  async sendToGemeindeApp(entry: PlanEntry) {
+    const plan: Plan = entry.kind === 'attendance' ? entry.plan : {
+      time: entry.sharedPlan.time ?? '',
+      end: entry.sharedPlan.end_time ?? '',
+      fields: (entry.sharedPlan.fields as FieldSelection[]) ?? [],
+      title: entry.sharedPlan.plan_title,
+    };
+    const title = this.getPlanTitle(entry);
+    const date = entry.kind === 'attendance' ? entry.attendance.date : entry.sharedPlan.date;
+    const build = (asImage: boolean, sideBySide: boolean) => async () => {
+      const blob = await Utils.createPlanExport({
+        time: plan.time,
+        end: plan.end,
+        fields: plan.fields,
+        asBlob: true,
+        asImage,
+        sideBySide,
+        attendance: entry.kind === 'attendance' ? entry.attendance.id : undefined,
+        attendances: entry.kind === 'attendance' ? [entry.attendance] : [],
+        branding: await Utils.buildTenantBranding(this.db.getBrandingSource()),
+      }, title);
+      const name = `${title.replace('(', '').replace(')', '')}_${dayjs(date).format('DD_MM_YYYY')}${sideBySide ? '_2x' : ''}`;
+      return GemeindeAppChatService.planFile(blob ? { blob, name, asImage } : null);
+    };
+    const options: GemeindeAppOption[] = [
+      { id: 'pdf', label: translate('gemeindeAppChat.pdfShort'), kind: 'file', build: build(false, false) },
+      { id: 'pdf2x', label: translate('gemeindeAppChat.pdfA5'), kind: 'file', build: build(false, true) },
+      { id: 'image', label: translate('gemeindeAppChat.imageShort'), kind: 'file', build: build(true, false) },
+    ];
+    if (this.publicKey) {
+      const link = `https://attendix.de/org-plan?key=${this.publicKey}`;
+      options.push({ id: 'link', label: translate('gemeindeAppChat.link'), kind: 'text', text: `📋 ${title} · ${this.getPlanDate(entry)}\n${link}` });
+    }
+    await this.gemeindeAppChat.open({
+      title,
+      subtitle: [this.getPlanDate(entry), this.getPlanTenantLabel(entry)].filter(Boolean).join(' · '),
+      icon: 'document-text-outline',
+      options,
+    });
   }
 
   async toggleOrgTab() {

@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "4.19.36",
+      "date": "7.12.2026",
+      "changes": [
+        "💬 „In die Gemeinde App senden“ gibt es jetzt überall: beim Ablaufplan (Ansehen und Bearbeiten), neben jedem ORG-Ablaufplan, in der Dateiablage und bei Werken (Link zum Werk und jede Datei). Ein gemeinsames Fenster zeigt, was gesendet wird, die Chats der Gruppe (der zuletzt benutzte ist vorgewählt), das Format und ein Feld für eine Nachricht.",
+        "🔗 Unterschiedliche E-Mail in Attendix und Gemeinde App sind kein Problem mehr: Die Gemeinde App erkennt dich über Microsoft-Konto, die Zuordnung in der Gruppe oder die E-Mail. Klappt das nicht, verbindest du dich einmal mit „Mit der Gemeinde App verbinden“ (Link, QR-Code oder 6-stelliger Code). Der Stand steht unter Einstellungen → Benachrichtigungen."
+      ]
+    },
+    {
       "version": "4.19.35",
       "date": "30.11.2026",
       "changes": [

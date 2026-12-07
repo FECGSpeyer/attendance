@@ -105,24 +105,29 @@ Damit Attendix weiß, wer getippt hat, muss jede Person ihr Telegram einmal verk
   },
   {
     id: 'att-gemeinde-app-chat',
-    title: 'Anwesenheit oder Ablaufplan in die Gemeinde App senden',
+    title: 'Anwesenheit, Ablaufpläne und Dateien in die Gemeinde App senden',
     categoryId: 'attendance',
-    keywords: ['gemeinde app', 'fecg', 'chat', 'gruppenchat', 'gruppe', 'karte', 'anwesenheit senden', 'ablaufplan senden', 'pdf senden', 'datei senden', 'alle', 'verantwortliche', 'speyer', 'schwegenheim', 'telegram'],
-    body: `Für FECG Speyer und FECG Schwegenheim kannst du die Anwesenheit eines Termins, den Ablaufplan oder Dateien direkt in einen Chat der verknüpften Gruppe in der Gemeinde App schicken, so wie bisher an Telegram.
+    keywords: ['gemeinde app', 'fecg', 'chat', 'gruppenchat', 'gruppe', 'karte', 'anwesenheit senden', 'ablaufplan senden', 'pdf senden', 'datei senden', 'werk senden', 'noten senden', 'link senden', 'alle', 'verantwortliche', 'speyer', 'schwegenheim', 'telegram', 'verbinden', 'verknüpfen', 'konto verbinden', 'andere e-mail', 'code'],
+    body: `Für FECG Speyer und FECG Schwegenheim kannst du die Anwesenheit eines Termins, Ablaufpläne, Dateien und Werke direkt in einen Chat der verknüpften Gruppe in der Gemeinde App schicken, so wie bisher an Telegram.
 
 **Wer das kann**
-Admins, Verantwortliche, Stimmführer und Helfer. Außerdem brauchst du ein Konto in der Gemeinde App mit derselben E-Mail-Adresse wie in Attendix und Schreibrechte im Chat. Die Gruppe muss dort mit der Attendix-Gruppe verknüpft sein; das richten App-Admins in der Gemeinde App ein.
+Admins, Verantwortliche, Stimmführer und Helfer. Du brauchst ein Konto in der Gemeinde App und Schreibrechte im Chat. Die Gruppe muss dort mit der Attendix-Gruppe verknüpft sein; das richtet die Leitung in der Gemeinde App ein.
 
-**Anwesenheit oder Ablaufplan senden**
-Öffne den Termin, tippe auf das Menü (⋮) und dann auf "In die Gemeinde App senden". Wähle, was du senden möchtest:
-- **Anwesenheit (Karte)**: Die Mitglieder sehen im Chat den Termin und melden sich dort an, ab oder später an. Normale Mitglieder sehen nur ihren eigenen Status, die Leitung dazu die Zahlen.
-- **Ablaufplan (PDF)** oder **(Bild)**: nur wenn der Termin einen Ablaufplan hat.
+**Wo du „In die Gemeinde App senden“ findest**
+- **Termin**: Menü (⋮) → „In die Gemeinde App senden“. Dort wählst du Anwesenheit (Karte), PDF, PDF A5 oder Bild des Ablaufplans.
+- **Ablaufplan**: beim Teilen-Knopf des Ablaufplans, beim Ansehen und beim Bearbeiten. Bei mehreren Plänen eines Termins wählst du „Nur dieser“ oder alle.
+- **ORG-Ablaufpläne**: in der Liste neben jedem Plan (Sprechblasen-Symbol). Gibt es einen öffentlichen Link, kannst du auch ihn senden.
+- **Dateiablage** (Einstellungen → Dateien): Menü einer Datei.
+- **Werk**: oben das Sprechblasen-Symbol schickt den Link zum Werk, im Menü einer Datei (Noten, Audio, SongBeamer) die Datei selbst.
 
-**Dateien senden**
-In der Dateiablage (Einstellungen → Dateien) öffnest du das Menü einer Datei und tippst auf "In die Gemeinde App senden".
+**So läuft das Senden**
+Es öffnet sich ein Fenster: oben, was gesendet wird, darunter die Chats der Gruppe (meist „Alle“ und „Verantwortliche“). Der zuletzt benutzte Chat ist schon ausgewählt. Wenn du magst, schreibst du eine Nachricht dazu. Dann tippst du auf „Senden“. Die Mitglieder des Chats bekommen eine Mitteilung.
 
-**Welcher Chat?**
-In der Regel gibt es zwei Chats, "Alle" und "Verantwortliche". Du wählst, wohin es geht. Gibt es nur einen, geht es gleich dorthin. Die Mitglieder des Chats bekommen eine Mitteilung.
+**Mit der Gemeinde App verbinden**
+Die Gemeinde App erkennt dich meist von selbst: über dein Microsoft-Konto, über die Zuordnung deiner Person in der Gruppe oder über deine E-Mail-Adresse, auch wenn sie in beiden Apps verschieden ist. Klappt das nicht, zeigt das Fenster „Mit der Gemeinde App verbinden“:
+- Am Handy tippst du auf „In der Gemeinde App bestätigen“. Die Gemeinde App öffnet sich, dort tippst du auf „Verbinden“.
+- Am PC scannst du den Code mit dem Handy oder gibst die 6 Ziffern in der Gemeinde App unter „Mein Profil › Verknüpfte Konten“ ein. Der Code gilt 10 Minuten.
+Danach geht es in Attendix von selbst weiter. Das musst du nur einmal machen. Unter Einstellungen → Benachrichtigungen siehst du bei „Gemeinde App“, ob du verbunden bist, und kannst dich dort auch ohne Senden verbinden.
 
 Wenn der Termin gerade erst angelegt wurde, braucht die Gemeinde App ein paar Minuten, bis sie ihn kennt. Dann hilft es, die Karte etwas später noch einmal zu senden.`,
   },

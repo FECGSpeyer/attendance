@@ -21,6 +21,15 @@
     </ion-segment>
   </div>
 
+  @if (hasGemeindeApp) {
+    <ion-list [inset]="true">
+      <ion-item button detail="false" lines="none" (click)="choose('gemeindeapp')">
+        <ion-icon name="chatbubbles-outline" slot="start" color="primary"></ion-icon>
+        <ion-label>{{ 'gemeindeAppChat.sendTo' | transloco }}</ion-label>
+      </ion-item>
+    </ion-list>
+  }
+
   <ion-list [inset]="true">
     <ion-item button detail="false" (click)="choose('pdf')">
       <ion-icon name="document-outline" slot="start" color="primary"></ion-icon>

@@ -919,21 +919,15 @@ export class FilesPage implements OnInit {
       return;
     }
     const tenantId = this.db.tenant().id;
-    const chatId = await this.gemeindeAppChat.pickChat(tenantId);
-    if (!chatId) {
-      return;
-    }
-    const loading = await Utils.getLoadingElement(999999, translate('gemeindeAppChat.sending'));
-    await loading.present();
-    try {
-      const url = await this.filesSvc.getSignedFileUrl(tenantId, entry.path, 600);
-      await loading.dismiss();
-      await this.gemeindeAppChat.sendUrl(tenantId, chatId, url, entry.name);
-    } catch (error: any) {
-      Utils.showToast(translate('gemeindeAppChat.failed'), 'danger');
-    } finally {
-      await loading.dismiss().catch(() => undefined);
-    }
+    await this.gemeindeAppChat.open({
+      title: entry.name,
+      icon: 'document-outline',
+      options: [{
+        id: 'file', label: translate('gemeindeAppChat.file'), kind: 'url', name: entry.name,
+        // Signed only when "Senden" is tapped, so a long look at the window does not let it expire
+        url: () => this.filesSvc.getSignedFileUrl(tenantId, entry.path, 600),
+      }],
+    });
   }
 
   async handleEntryAction(action: 'open' | 'download' | 'share' | 'telegram' | 'gemeindeapp' | 'rename' | 'move' | 'delete', entry: StorageEntry, popover: IonPopover): Promise<void> {

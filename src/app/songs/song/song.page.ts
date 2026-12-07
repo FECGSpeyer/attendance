@@ -11,6 +11,7 @@ import { Role } from 'src/app/utilities/constants';
 import { matchInstrument, detectSpecialFileType } from 'src/app/utilities/instrument-matcher';
 import { Group, History, Organisation, Player, Song, SongFile, Tenant } from 'src/app/utilities/interfaces';
 import { Utils } from 'src/app/utilities/Utils';
+import { GemeindeAppChatService, canSendToGemeindeApp } from 'src/app/services/gemeinde-app-chat/gemeinde-app-chat.service';
 import { PrintService } from 'src/app/services/print/print.service';
 import { translate } from '@jsverse/transloco';
 import { beamerActive } from 'src/app/utilities/plan-beamer';
@@ -125,6 +126,8 @@ export class SongPage implements OnInit {
     private loadingController: LoadingController,
     private tracking: TrackingService,
   ) { }
+
+  private gemeindeAppChat = inject(GemeindeAppChatService);
 
   async ngOnInit() {
     const segments = window.location.pathname.split('/');
@@ -749,6 +752,14 @@ export class SongPage implements OnInit {
       });
     }
 
+    if (this.canSendToGemeindeApp) {
+      buttons.push({
+        text: translate('gemeindeAppChat.sendTo'),
+        icon: 'chatbubbles-outline',
+        handler: () => { void this.sendFileToGemeindeApp(file); }
+      });
+    }
+
     if (!this.readOnly) {
       buttons.push({
         text: translate('songs.deleteFile'),
@@ -778,6 +789,33 @@ export class SongPage implements OnInit {
     await loading.present();
     await this.db.sendSongPerTelegram(file.url);
     await loading.dismiss();
+  }
+
+  get canSendToGemeindeApp(): boolean {
+    return canSendToGemeindeApp(this.db.organisation(), this.db.tenantUser()?.role);
+  }
+
+  /** Werk file (Noten, Audio, SongBeamer) into a Gemeinde App chat (FECG). */
+  async sendFileToGemeindeApp(file: SongFile) {
+    await this.gemeindeAppChat.open({
+      title: file.fileName,
+      subtitle: this.song.name,
+      icon: file.fileType?.startsWith('audio') ? 'musical-notes-outline' : 'document-outline',
+      options: [{
+        id: 'file', label: translate('gemeindeAppChat.file'), kind: 'url',
+        url: async () => file.url, name: file.fileName, contentType: file.fileType || undefined,
+      }],
+    });
+  }
+
+  /** The link to this Werk as a message into a Gemeinde App chat (FECG). */
+  async sendLinkToGemeindeApp() {
+    await this.gemeindeAppChat.open({
+      title: this.song.name,
+      subtitle: translate('gemeindeAppChat.link'),
+      icon: 'musical-notes-outline',
+      options: [{ id: 'link', label: translate('gemeindeAppChat.link'), kind: 'text', text: `🎼 ${this.song.name}\n${this.getSongSharingLink()}` }],
+    });
   }
 
   getSongSharingLink(): string {

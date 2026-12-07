@@ -1,5 +1,5 @@
 import { dateFmt } from '../../i18n/languages';
-import { Component, Input, OnDestroy, OnInit } from '@angular/core';
+import { Component, Input, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { IonicModule, ModalController, ActionSheetController } from '@ionic/angular/lazy';
 import dayjs from 'dayjs';
@@ -13,6 +13,7 @@ import { groupDuration, isGroupHead } from '../../utilities/plan-groups';
 import { openPlanShareSheet } from '../plan-share-sheet/plan-share-sheet.component';
 import { translate, TranslocoModule } from '@jsverse/transloco';
 import { SongActionsService } from '../../services/song-actions/song-actions.service';
+import { GemeindeAppChatService, GemeindeAppFile, canSendToGemeindeApp } from '../../services/gemeinde-app-chat/gemeinde-app-chat.service';
 
 @Component({
   selector: 'app-plan-viewer',
@@ -32,6 +33,7 @@ export class PlanViewerComponent implements OnInit, OnDestroy {
   @Input() canEdit = false;
 
   public hasChatId = false;
+  private gemeindeAppChat = inject(GemeindeAppChatService);
   readonly AGENDA_ITEMS_PLACEHOLDER_ID = AGENDA_ITEMS_PLACEHOLDER_ID;
   public liveMode = false;
   public activeFieldIndex = -1;
@@ -301,8 +303,13 @@ export class PlanViewerComponent implements OnInit, OnDestroy {
         currentLabel: this.planLabels[this.planIndex],
         planCount: this.planLabels.length,
         hasChatId: this.hasChatId,
+        hasGemeindeApp: this.canSendToGemeindeApp,
       });
       if (!choice) { return; }
+      if (choice.action === 'gemeindeapp') {
+        await this.sendToGemeindeApp(choice.scope === 'all');
+        return;
+      }
       const indexes = choice.scope === 'all' ? this.planLabels.map((_, i) => i) : [this.planIndex];
       const sideBySide = choice.action === 'pdf2x' || choice.action === 'telegram2x';
       const asBlob = choice.action.startsWith('telegram');
@@ -345,6 +352,13 @@ export class PlanViewerComponent implements OnInit, OnDestroy {
       buttons.push({
         text: translate('attendance.telegramImage'),
         handler: () => this.sendTelegram(true)
+      });
+    }
+
+    if (this.canSendToGemeindeApp) {
+      buttons.push({
+        text: translate('gemeindeAppChat.sendTo'),
+        handler: () => { void this.sendToGemeindeApp(false); }
       });
     }
 
@@ -412,5 +426,61 @@ export class PlanViewerComponent implements OnInit, OnDestroy {
     );
 
     Utils.showToast(translate('planning.sendingTelegram'), 'success');
+  }
+
+  get canSendToGemeindeApp(): boolean {
+    return canSendToGemeindeApp(this.db.organisation(), this.db.tenantUser()?.role);
+  }
+
+  /** "In die Gemeinde App senden" (FECG): this plan or all plans of the Termin, as PDF or image. */
+  async sendToGemeindeApp(all: boolean): Promise<void> {
+    if (!this.plan?.fields?.length) {
+      Utils.showToast(translate('planning.noPlan'), 'warning');
+      return;
+    }
+    const type = this.db.attendanceTypes().find(t => t.id === this.attendance.type_id);
+    const planningTitle = this.plan?.title?.trim() || Utils.getPlanningTitle(type, this.attendance.typeInfo);
+    const build = (asImage: boolean, sideBySide: boolean) => async (): Promise<GemeindeAppFile | null> => {
+      const branding = await Utils.buildTenantBranding(this.db.getBrandingSource());
+      if (this.planLabels.length) {
+        const { blob, name } = await Utils.exportAttendancePlans({
+          attendance: this.attendance as Attendance,
+          type,
+          indexes: all ? this.planLabels.map((_, i) => i) : [this.planIndex],
+          sideBySide,
+          asBlob: true,
+          asImage: asImage && !all,
+          branding,
+        });
+        return GemeindeAppChatService.planFile(blob ? { blob, name, asImage: asImage && !all } : null);
+      }
+      const blob = await Utils.createPlanExport({
+        time: this.plan.time,
+        end: this.plan.end,
+        fields: this.plan.fields,
+        asBlob: true,
+        asImage,
+        sideBySide,
+        attendance: this.attendance?.id,
+        attendances: this.attendance ? [this.attendance as Attendance] : [],
+        branding,
+      }, planningTitle);
+      const day = this.attendance?.date ? this.currentDate().format('DD_MM_YYYY') : dayjs().format('DD_MM_YYYY');
+      const name = `${planningTitle.replace('(', '').replace(')', '')}_${day}${sideBySide ? '_2x' : ''}`;
+      return GemeindeAppChatService.planFile(blob ? { blob, name, asImage } : null);
+    };
+    await this.gemeindeAppChat.open({
+      title: planningTitle,
+      subtitle: [
+        this.gemeindeAppChat.dateLabel(this.attendance?.date),
+        all ? translate('planning.allPlans', { count: this.planLabels.length }) : this.planLabels[this.planIndex],
+      ].filter(Boolean).join(' · '),
+      icon: 'document-text-outline',
+      options: [
+        { id: 'pdf', label: translate('gemeindeAppChat.pdfShort'), kind: 'file', build: build(false, false) },
+        { id: 'pdf2x', label: translate('gemeindeAppChat.pdfA5'), kind: 'file', build: build(false, true) },
+        ...(all ? [] : [{ id: 'image', label: translate('gemeindeAppChat.imageShort'), kind: 'file' as const, build: build(true, false) }]),
+      ],
+    });
   }
 }

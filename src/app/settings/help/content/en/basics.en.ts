@@ -108,23 +108,28 @@ The same rules as in the app apply: after the sign-up deadline you can no longer
 So Attendix knows who tapped, each person links their Telegram once: in the app under Settings → Notifications → Telegram. Anyone not linked yet gets a short note when tapping that only they can see. People without an app account cannot use the card.`,
   },
   'att-gemeinde-app-chat': {
-    title: 'Send attendance or a run sheet to the Gemeinde App',
-    keywords: ['gemeinde app', 'fecg', 'chat', 'group chat', 'group', 'card', 'send attendance', 'send run sheet', 'send pdf', 'send file', 'all', 'leaders', 'speyer', 'schwegenheim', 'telegram'],
-    body: `For FECG Speyer and FECG Schwegenheim you can send an event's attendance, the run sheet or files directly into a chat of the linked group in the Gemeinde App, just as you could to Telegram.
+    title: 'Send attendance, run sheets and files to the Gemeinde App',
+    keywords: ['gemeinde app', 'fecg', 'chat', 'group chat', 'group', 'card', 'send attendance', 'send run sheet', 'send pdf', 'send file', 'send piece', 'send sheet music', 'send link', 'all', 'leaders', 'speyer', 'schwegenheim', 'telegram', 'connect', 'link account', 'other email', 'code'],
+    body: `For FECG Speyer and FECG Schwegenheim you can send an event's attendance, run sheets, files and pieces directly into a chat of the linked group in the Gemeinde App, just as you could to Telegram.
 
 **Who can do this**
-Admins, people in charge, voice leaders and helpers. You also need an account in the Gemeinde App with the same email address as in Attendix and permission to write in the chat. The group must be linked to the Attendix group there; app admins set that up in the Gemeinde App.
+Admins, people in charge, voice leaders and helpers. You need an account in the Gemeinde App and permission to write in the chat. The group must be linked to the Attendix group there; the group's leaders set that up in the Gemeinde App.
 
-**Send attendance or the run sheet**
-Open the event, tap the menu (⋮) and then "Send to the Gemeinde App". Choose what to send:
-- **Attendance (card)**: members see the event in the chat and sign in, out or later there. Regular members only see their own status, the leaders also see the numbers.
-- **Run sheet (PDF)** or **(image)**: only if the event has a run sheet.
+**Where to find "Send to the Gemeinde App"**
+- **Event**: menu (⋮) → "Send to the Gemeinde App". There you choose the attendance card, or the run sheet as PDF, PDF A5 or image.
+- **Run sheet**: at the run sheet's share button, both when viewing and when editing. With several plans in one event you choose this one or all of them.
+- **Organisation run sheets**: next to each plan in the list (speech bubble icon). If there is a public link, you can send that too.
+- **File storage** (Settings → Files): a file's menu.
+- **Piece**: the speech bubble icon at the top sends the link to the piece; a file's menu (sheet music, audio, SongBeamer) sends the file itself.
 
-**Send files**
-In the file storage (Settings → Files) open a file's menu and tap "Send to the Gemeinde App".
+**How sending works**
+A window opens: at the top what is sent, below the group's chats (usually "All" and "Leaders", Alle and Verantwortliche). The chat you used last is already selected. Add a message if you like, then tap "Send". The chat's members get a notification.
 
-**Which chat?**
-There are usually two chats, "All" and "Leaders" (Alle and Verantwortliche). You choose where it goes. If there is only one, it goes there right away. The chat's members get a notification.
+**Connect with the Gemeinde App**
+The Gemeinde App usually recognises you by itself: via your Microsoft account, via your person's assignment in the group or via your email address, even if it differs between the two apps. If that does not work, the window shows "Connect with the Gemeinde App":
+- On your phone tap "Confirm in the Gemeinde App". The Gemeinde App opens; tap "Link" there.
+- On a computer scan the code with your phone or enter the 6 digits in the Gemeinde App under "My profile › Linked accounts". The code is valid for 10 minutes.
+Attendix then continues by itself. You only do this once. Under Settings → Notifications, "Gemeinde App" shows whether you are connected, and you can connect there without sending anything.
 
 If the event was only just created, the Gemeinde App needs a few minutes to know it. Then send the card again a little later.`,
   },

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { AlertController } from '@ionic/angular/lazy';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
@@ -9,6 +9,7 @@ import { LiveActivityService } from 'src/app/services/live-activity/live-activit
 import { Role } from 'src/app/utilities/constants';
 import { NotificationConfig } from 'src/app/utilities/interfaces';
 import { translate } from '@jsverse/transloco';
+import { GemeindeAppChatService, canSendToGemeindeApp } from 'src/app/services/gemeinde-app-chat/gemeinde-app-chat.service';
 
 @Component({
     selector: 'app-notifications',
@@ -28,6 +29,9 @@ export class NotificationsPage implements OnInit, OnDestroy {
   /** Only app builds that contain the native Live Activity plugin show the toggle. */
   public hasLiveActivity: boolean;
   private sub: RealtimeChannel;
+  /** Name of the connected Gemeinde App account, null when not connected (FECG leaders only). */
+  public gemeindeAppName: string | null = null;
+  private gemeindeAppChat = inject(GemeindeAppChatService);
 
   constructor(
     public db: DbService,
@@ -43,6 +47,9 @@ export class NotificationsPage implements OnInit, OnDestroy {
   async ngOnInit() {
     this.notificationConfig = await this.db.getNotifcationConfig(this.db.tenantUser().userId);
     this.isAdmin = this.db.tenantUser().role === Role.ADMIN || this.db.tenantUser().role === Role.RESPONSIBLE;
+    if (this.canSendToGemeindeApp) {
+      void this.gemeindeAppChat.connectStatus(this.db.tenant().id).then(s => { this.gemeindeAppName = s.linked ? (s.name ?? '') : null; });
+    }
 
     this.sub = this.db.getSupabase()
       .channel('noti-changes').on(
@@ -62,6 +69,15 @@ export class NotificationsPage implements OnInit, OnDestroy {
 
   async updateNotificationConfig() {
     this.db.updateNotificationConfig(this.notificationConfig);
+  }
+
+  get canSendToGemeindeApp(): boolean {
+    return canSendToGemeindeApp(this.db.organisation(), this.db.tenantUser()?.role);
+  }
+
+  async connectGemeindeApp() {
+    const name = await this.gemeindeAppChat.openConnect();
+    if (name !== null) { this.gemeindeAppName = name; }
   }
 
   connectTelegram() {
