@@ -43,6 +43,10 @@ import {
 //                                                 a free ORG plan (shared_plans) of the organisation; `fields`
 //                                                 from a template or a copy get fresh ids. Answers { ok, plan }.
 // POST { action: 'plan_delete', plan }            removes the plan (the Termin itself stays).
+// POST { action: 'songs', attendanceIds?, q? }  Werke for the Gemeinde App point editor (2026-12-07): those entered
+//                                                 in the history of the given Termine (`planned`, with the conductor and
+//                                                 the instance) and a search in the repertoire of all the org's
+//                                                 instances by name/number/composer (`found`, at most 20).
 // POST { action: 'planning' }                     the organisation's plan templates and fields.
 // POST { action: 'planning_save', kind: 'templates' | 'fields', old, value }
 //                                                 replaces them when `old` is still current, else 409 + current.
@@ -219,6 +223,7 @@ async function handleWrite(req: Request, org: Org): Promise<Response> {
   if (body.action === 'plan_delete') { return handlePlanDelete(org, body); }
   if (body.action === 'live_skip') { return handleLiveSkip(org, body); }
   if (body.action === 'planning') { return handlePlanning(org); }
+  if (body.action === 'songs') { return handleSongs(org, body); }
   if (body.action === 'planning_save') { return handlePlanningSave(org, body); }
   const file = parseFile(body.file);
   if (file === undefined) {
@@ -497,6 +502,70 @@ async function handlePlanningSave(org: Org, body: Record<string, unknown>): Prom
 
 // Status values, rules and the self sign-in / sign-out live in ../_shared/self-status.ts
 // (shared with the Telegram card in attendix-bot).
+
+const SONG_COLUMNS = 'id, tenantId, name, number, prefix, composer, beamer_file';
+
+function songOut(s: any, tenants: Map<number, string>, conductor?: string) {
+  return {
+    id: s.id as number,
+    name: s.name as string,
+    number: s.number ?? null,
+    prefix: s.prefix ?? null,
+    composer: s.composer ?? null,
+    tenantId: s.tenantId as number,
+    tenant: tenants.get(s.tenantId) ?? null,
+    conductor: conductor || null,
+    beamerFile: s.beamer_file ?? null,
+  };
+}
+
+async function handleSongs(org: Org, body: Record<string, unknown>): Promise<Response> {
+  const tenantIds = await orgTenantIds(org.id);
+  if (!tenantIds.length) { return json({ planned: [], found: [] }); }
+  const { data: tn } = await supabase.from('tenants').select('id, shortName, longName').in('id', tenantIds);
+  const tenants = new Map<number, string>(((tn ?? []) as any[]).map(t => [t.id as number, (t.longName || t.shortName || '') as string]));
+
+  const planned: ReturnType<typeof songOut>[] = [];
+  const ids = Array.isArray(body.attendanceIds)
+    ? [...new Set(body.attendanceIds.map(Number).filter(n => Number.isSafeInteger(n) && n > 0))].slice(0, 50) : [];
+  if (ids.length) {
+    const { data: his, error } = await supabase
+      .from('history')
+      .select('songId, otherConductor, person_id(firstName, lastName), song:songId(' + SONG_COLUMNS + ')')
+      .in('attendance_id', ids)
+      .in('tenantId', tenantIds)
+      .limit(200);
+    if (error) {
+      console.error('fecg-bridge songs history failed', error);
+      return json({ error: 'load_failed' }, 500);
+    }
+    const seen = new Set<number>();
+    for (const h of (his ?? []) as any[]) {
+      if (!h.song || seen.has(h.songId)) { continue; }
+      seen.add(h.songId);
+      const conductor = h.person_id ? `${h.person_id.firstName} ${h.person_id.lastName}`.trim() : (h.otherConductor ?? '');
+      planned.push(songOut(h.song, tenants, conductor));
+    }
+  }
+
+  const found: ReturnType<typeof songOut>[] = [];
+  const q = typeof body.q === 'string' ? body.q.trim().replace(/[%,()]/g, ' ').slice(0, 80) : '';
+  if (q.length >= 2) {
+    const { data, error } = await supabase
+      .from('songs')
+      .select(SONG_COLUMNS)
+      .in('tenantId', tenantIds)
+      .or(`name.ilike.%${q}%,composer.ilike.%${q}%`)
+      .order('name')
+      .limit(20);
+    if (error) {
+      console.error('fecg-bridge songs search failed', error);
+      return json({ error: 'load_failed' }, 500);
+    }
+    (data ?? []).forEach((song: any) => found.push(songOut(song, tenants)));
+  }
+  return json({ planned, found });
+}
 
 async function handleLiveSkip(org: Org, body: Record<string, unknown>): Promise<Response> {
   if (!Array.isArray(body.personIds) || body.personIds.length > 5000) { return json({ error: 'invalid_ids' }, 400); }

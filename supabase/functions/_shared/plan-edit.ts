@@ -40,6 +40,7 @@ export interface NewFieldInput {
   conductor?: string;
   info?: string;
   needsBeamer?: boolean | null;
+  songId?: number | null;
 }
 
 export type PlanOp =
@@ -188,10 +189,11 @@ function newField(input: NewFieldInput, groupHeadId: string | undefined, used: S
   if (kind === 'block') { field.isGroup = true; }
   if (kind === 'item' && groupHeadId) { field.groupId = groupHeadId; }
   if (kind === 'item' && typeof input.needsBeamer === 'boolean') { field.needsBeamer = input.needsBeamer; }
+  if (kind === 'item' && Number.isSafeInteger(input.songId) && (input.songId as number) > 0) { field.songId = input.songId as number; }
   return field;
 }
 
-const FIELD_KEYS = ['name', 'time', 'conductor', 'info', 'needsBeamer'] as const;
+const FIELD_KEYS = ['name', 'time', 'conductor', 'info', 'needsBeamer', 'songId'] as const;
 const META_KEYS = ['title', 'time', 'end', 'unpublished'] as const;
 
 function checkBefore(current: Record<string, unknown>, before: Record<string, unknown> | undefined,
@@ -225,6 +227,9 @@ function applyUpdate(fields: EditField[], op: Extract<PlanOp, { op: 'update' }>)
       if (info) { field.info = info; } else { delete field.info; }
     } else if (key === 'needsBeamer') {
       if (typeof value === 'boolean') { field.needsBeamer = value; } else { delete field.needsBeamer; }
+    } else if (key === 'songId') {
+      if (isHead(field) || isNote(field)) { continue; }
+      if (Number.isSafeInteger(value) && (value as number) > 0) { field.songId = value as number; } else { delete field.songId; }
     }
   }
   const next = [...fields];

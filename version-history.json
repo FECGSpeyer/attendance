@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.39",
+      "date": "7.12.2026",
+      "changes": [
+        "🎼 Gemeinde App: Im Ablaufplan lassen sich jetzt Werke an einen Punkt hängen. Die Gemeinde App bekommt dazu die Werke, die an den Terminen des Gottesdienstes eingetragen sind, und kann im Repertoire aller Instanzen suchen. Die Werk-Verknüpfung wird wie in Attendix gespeichert."
+      ]
+    },
+    {
       "version": "4.19.38",
       "date": "7.12.2026",
       "changes": [
