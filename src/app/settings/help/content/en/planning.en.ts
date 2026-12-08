@@ -196,7 +196,7 @@ If your instance has turned on "All events visible to members", you also see eve
 
 Under "Past" you see your rate, coloured dots for your recent events and the last three events. "Show all" expands the whole list.
 
-If an event has sign-up fields (e.g. "Joining for dinner?"), the app asks for them when you sign in, even if you choose "Sign in with note": first you enter your note, then you fill in the sign-up fields.
+If an event has sign-up fields (e.g. "Joining for dinner?"), the app asks for them when you sign in, even if you choose "Sign in with note": first you enter your note, then you fill in the sign-up fields. "Cancel" (or swiping down) closes the form without signing you in, and you can tap "Accept" again at any time.
 
 If you are already signed in, tap the event and choose "Edit sign-up fields" to change your answers afterwards. This works as long as the event's sign-up deadline has not passed.`,
   },

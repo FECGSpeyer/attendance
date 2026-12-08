@@ -718,18 +718,16 @@
   </ion-modal>
 
   <!-- Anmeldefelder modal (2+ fields) -->
-  <ion-modal [isOpen]="isRegFieldsModalOpen" handle-behavior="none"
+  <ion-modal [isOpen]="isRegFieldsModalOpen" (ionModalDidDismiss)="cancelRegFieldsEdit()" handle-behavior="none"
     [breakpoints]="[0, 0.85, 1]" [initialBreakpoint]="0.85"
     [backdropDismiss]="false">
     <ng-template>
       <ion-header>
         <ion-toolbar>
           <ion-title>{{ regFieldsMode === 'edit' ? 'Anmeldefelder' : 'Anmeldung' }}</ion-title>
-          @if (regFieldsMode === 'edit') {
-            <ion-buttons slot="end">
-              <ion-button (click)="cancelRegFieldsEdit()">{{ 'common.cancel' | transloco }}</ion-button>
-            </ion-buttons>
-          }
+          <ion-buttons slot="end">
+            <ion-button (click)="cancelRegFieldsEdit()">{{ 'common.cancel' | transloco }}</ion-button>
+          </ion-buttons>
         </ion-toolbar>
       </ion-header>
       <ion-content color="light">

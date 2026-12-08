@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.40",
+      "date": "8.12.2026",
+      "changes": [
+        "🐛 Zusagen bei Terminen mit Anmeldefeldern: Wurde die Abfrage der Anmeldefelder nach unten weggewischt, reagierte „Zusagen“ bis zum Neustart der App nicht mehr. Behoben, außerdem hat die Abfrage jetzt immer einen „Abbrechen“-Knopf."
+      ]
+    },
+    {
       "version": "4.19.39",
       "date": "7.12.2026",
       "changes": [

@@ -16,7 +16,7 @@ Hat deine Instanz „Alle Termine für Mitglieder sichtbar“ eingeschaltet, sie
 
 Unter „Vergangen“ siehst du deine Quote, farbige Punkte für deine letzten Termine und die letzten drei Termine. Mit „Alle anzeigen“ klappst du die ganze Liste auf.
 
-Hat ein Termin Anmeldefelder (z. B. „Essen mit?“), fragt die App sie beim Anmelden ab – auch wenn du „Anmelden mit Notiz“ wählst: Erst gibst du deine Notiz ein, danach füllst du die Anmeldefelder aus.
+Hat ein Termin Anmeldefelder (z. B. „Essen mit?“), fragt die App sie beim Anmelden ab – auch wenn du „Anmelden mit Notiz“ wählst: Erst gibst du deine Notiz ein, danach füllst du die Anmeldefelder aus. Mit „Abbrechen“ (oder per Wischen nach unten) schließt du die Abfrage, ohne dich anzumelden, und kannst danach jederzeit wieder auf „Zusagen“ tippen.
 
 Bist du schon angemeldet, tippst du den Termin an und wählst „Anmeldefelder anpassen“, um deine Antworten nachträglich zu ändern. Das geht, solange die Anmeldefrist des Termins nicht abgelaufen ist.`,
   },

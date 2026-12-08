@@ -894,11 +894,11 @@ export class SignoutPage implements OnInit {
       backdropDismiss: isEdit,
       inputs,
       buttons: [
-        ...(isEdit ? [{
+        {
           text: translate('common.cancel'),
           role: 'cancel',
           handler: () => { this.pendingSigninAttendance = null; },
-        }] : []),
+        },
         {
           text: isEdit ? translate('common.save') : translate('signout.signIn'),
           handler: (data) => {
