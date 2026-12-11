@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.41",
+      "date": "11.12.2026",
+      "changes": [
+        "🔒 Sicherheit: Beim Bauen der App wird jetzt geprüft, dass keine geheimen Server-Schlüssel (z. B. für KI-Dienste) in der App landen. KI-Funktionen laufen weiterhin nur über den Server."
+      ]
+    },
+    {
       "version": "4.19.40",
       "date": "8.12.2026",
       "changes": [

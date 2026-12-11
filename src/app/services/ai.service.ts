@@ -1,5 +1,4 @@
 import { Injectable } from '@angular/core';
-import { environment } from 'src/environments/environment';
 import { DbService } from 'src/app/services/db.service';
 
 @Injectable({

@@ -1,6 +1,6 @@
 {
   "name": "attendix",
-  "version": "4.19.40",
+  "version": "4.19.41",
   "author": "Matthias Eckstaedt",
   "homepage": "https://attendix.de/",
   "engines": {
@@ -9,9 +9,9 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "ng build",
-    "appflow:build": "node server.js && ng build",
-    "vercel-build": "node server.js && ng build && node scripts/ota-vercel-publish.mjs",
+    "build": "node scripts/check-client-secrets.mjs src/environments && ng build",
+    "appflow:build": "node server.js && node scripts/check-client-secrets.mjs src/environments && ng build",
+    "vercel-build": "node server.js && node scripts/check-client-secrets.mjs src/environments && ng build && node scripts/ota-vercel-publish.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",

@@ -41,7 +41,13 @@ jobs:
         env:
           ENV_FILE: ${{ secrets.ENV_FILE }}
 
+      - name: Check for server secrets in environment
+        run: node scripts/check-client-secrets.mjs src/environments
+
       - run: npx ng build
+
+      - name: Check bundle for server secrets
+        run: node scripts/check-client-secrets.mjs www
 
       - name: Upload www/ to VPS
         env:

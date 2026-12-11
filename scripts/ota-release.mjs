@@ -118,6 +118,8 @@ async function main() {
   // A failed ng build (e.g. budget error) can leave www/ without index.html.
   // Such a bundle would boot native apps into a white screen, so never ship it.
   if (!fs.existsSync(path.join(WWW, 'index.html'))) fail(`www/index.html missing, build incomplete`);
+  // Never ship server secrets (OpenAI key, service-role key, …) to devices.
+  execSync('node scripts/check-client-secrets.mjs www', { stdio: 'inherit', cwd: ROOT });
 
   console.log(`▶ Zipping www/ → ${zipName}`);
   await zipDir(WWW, zipPath);
