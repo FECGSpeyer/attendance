@@ -14,8 +14,10 @@ export const SETTINGS_EN: Record<string, HelpArticleTranslation> = {
   },
   'settings-notifications': {
     title: 'Setting up notifications',
-    keywords: ['push', 'telegram', 'email notification'],
+    keywords: ['push', 'telegram', 'email notification', 'connect telegram', 'link telegram', 'attendix_bot', 'link'],
     body: `Under "Notifications" you enable push, Telegram or email notifications for yourself, e.g. for birthdays, new sign-ins/sign-outs or [[Critical person|critical people]]. Telegram is connected via @attendix_bot.
+
+**Connect Telegram:** Under "Notifications", tap "Connect" next to Telegram. Attendix creates a personal link for your account. Tap "Open Telegram" and then "Start" in Telegram. The link is valid for 15 minutes and only once. If it doesn't work, just create a new link. After several links in a short time you have to wait a few minutes.
 
 The individual switches determine what you get push messages for, e.g. "Announcements" (messages from admins and people in charge), "Event reminders" (automatic and manually sent reminders of events), "Duties" (assignments and stand-in requests in [[Duty mode|duty mode]], only visible if there are duties) or "Task reminders".`,
   },

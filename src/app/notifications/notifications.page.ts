@@ -1,5 +1,5 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
-import { AlertController } from '@ionic/angular/lazy';
+import { AlertController, LoadingController } from '@ionic/angular/lazy';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js';
@@ -9,7 +9,12 @@ import { LiveActivityService } from 'src/app/services/live-activity/live-activit
 import { Role } from 'src/app/utilities/constants';
 import { NotificationConfig } from 'src/app/utilities/interfaces';
 import { translate } from '@jsverse/transloco';
+import { Utils } from 'src/app/utilities/Utils';
+import { parseTelegramLinkUrl } from 'src/app/utilities/telegram-link';
 import { GemeindeAppChatService, canSendToGemeindeApp } from 'src/app/services/gemeinde-app-chat/gemeinde-app-chat.service';
+
+/** How long "Verbinden" waits for the bot before it gives up (same as the new app). */
+const TELEGRAM_LINK_TIMEOUT_MS = 15000;
 
 @Component({
     selector: 'app-notifications',
@@ -32,6 +37,8 @@ export class NotificationsPage implements OnInit, OnDestroy {
   /** Name of the connected Gemeinde App account, null when not connected (FECG leaders only). */
   public gemeindeAppName: string | null = null;
   private gemeindeAppChat = inject(GemeindeAppChatService);
+  private loadingController = inject(LoadingController);
+  private creatingTelegramLink = false;
 
   constructor(
     public db: DbService,
@@ -80,8 +87,49 @@ export class NotificationsPage implements OnInit, OnDestroy {
     if (name !== null) { this.gemeindeAppName = name; }
   }
 
-  connectTelegram() {
-    Browser.open({ url: `https://t.me/attendix_bot?start=${this.db.tenantUser().userId}` });
+  /**
+   * Asks the bot for a one-time link of the signed-in account (attendix-bot
+   * action link_token, like the new app) and opens it from the alert button,
+   * so browsers keep the user gesture. Links with the account id are refused
+   * by the bot.
+   */
+  async connectTelegram() {
+    if (this.creatingTelegramLink) { return; }
+    this.creatingTelegramLink = true;
+    const loading = await this.loadingController.create();
+    await loading.present();
+    let url: string | null = null;
+    let rateLimited = false;
+    try {
+      const request = this.db.getSupabase().functions.invoke('attendix-bot', { body: { action: 'link_token' } });
+      const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), TELEGRAM_LINK_TIMEOUT_MS));
+      const { data, error } = await Promise.race([request, timeout]);
+      if (error) {
+        rateLimited = (error as any).context?.status === 429;
+        if (!rateLimited) { console.error('attendix-bot link_token failed:', error); }
+      } else {
+        url = parseTelegramLinkUrl(data);
+        if (!url) { console.error('attendix-bot link_token: unexpected answer'); }
+      }
+    } catch (e) {
+      console.error('attendix-bot link_token failed:', e);
+    } finally {
+      this.creatingTelegramLink = false;
+      await loading.dismiss();
+    }
+    if (!url) {
+      Utils.showToast(translate(rateLimited ? 'notif.telegramLinkRateLimited' : 'notif.telegramLinkFailed'), 'danger');
+      return;
+    }
+    const alert = await this.alertController.create({
+      header: translate('notif.telegramLinkTitle'),
+      message: translate('notif.telegramLinkHint'),
+      buttons: [
+        { text: translate('common.cancel'), role: 'cancel' },
+        { text: translate('notif.telegramLinkOpen'), handler: () => { Browser.open({ url: url! }); } },
+      ],
+    });
+    await alert.present();
   }
 
   async disconnectTelegram() {

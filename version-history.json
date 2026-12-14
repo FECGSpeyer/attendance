@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "4.19.42",
+      "date": "15.12.2026",
+      "changes": [
+        "🔒 Telegram verbinden: Die App holt jetzt einen persönlichen Einmal-Link vom @attendix_bot (15 Minuten gültig). Die alten Links funktionieren nicht mehr.",
+        "🔒 Telegram-Karte: Der Menüpunkt „Als Telegram-Karte senden“ erscheint nur noch für Admins, Verantwortliche und Stimmführer-Helfer."
+      ]
+    },
+    {
       "version": "4.19.41",
       "date": "11.12.2026",
       "changes": [

@@ -19,8 +19,10 @@ export const SETTINGS_ARTICLES: HelpArticle[] = [
     id: 'settings-notifications',
     title: 'Benachrichtigungen einrichten',
     categoryId: 'settings',
-    keywords: ['push', 'telegram', 'email benachrichtigung'],
+    keywords: ['push', 'telegram', 'email benachrichtigung', 'telegram verbinden', 'telegram verknüpfen', 'attendix_bot', 'link'],
     body: `Unter "Benachrichtigungen" aktivierst du Push-, Telegram- oder E-Mail-Benachrichtigungen für dich persönlich, z. B. für Geburtstage, neue An-/Abmeldungen oder [[Kritische Person|kritische Personen]]. Die Telegram-Anbindung erfolgt über den @attendix_bot.
+
+**Telegram verbinden:** Tippe unter "Benachrichtigungen" bei Telegram auf "Verbinden". Attendix erstellt einen persönlichen Link für dein Konto. Tippe auf "Telegram öffnen" und in Telegram auf "Starten". Der Link gilt 15 Minuten und nur einmal. Klappt es nicht, erstelle einfach einen neuen Link. Nach mehreren Links kurz hintereinander musst du ein paar Minuten warten.
 
 Mit den einzelnen Schaltern legst du fest, wofür du Push-Nachrichten bekommst, z. B. "Mitteilungen" (Nachrichten von Admins und Verantwortlichen), "Terminerinnerungen" (automatische und manuell versendete Erinnerungen an Termine), "Dienste" (Einteilungen und Einspring-Anfragen beim [[Dienst-Modus]], nur sichtbar wenn es Dienste gibt) oder "Aufgaben-Erinnerungen".`,
   },

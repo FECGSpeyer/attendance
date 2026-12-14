@@ -1,3 +1,4 @@
+import { canPostTelegramCard } from 'src/app/utilities/telegram-link';
 import { currentLanguage, dateFmt } from '../../i18n/languages';
 import { songTitle } from '../../utilities/song-sort';
 import { Component, ElementRef, Input, OnDestroy, OnInit, ViewChild, effect } from '@angular/core';
@@ -2437,6 +2438,11 @@ export class AttendancePage implements OnInit, OnDestroy {
    * Posts this Termin as a card into a Telegram group via @attendix_bot: the server signs a
    * startgroup link, Telegram lets the user pick the group and the bot posts the card there.
    */
+  /** Same roles as the bot's card_link check (CARD_POST_ROLES); it answers every other role with 404. */
+  get canPostTelegramCard(): boolean {
+    return canPostTelegramCard(this.db.tenantUser()?.role);
+  }
+
   async sendTelegramCard(): Promise<void> {
     const loading = await this.loadingController.create();
     await loading.present();

@@ -3234,7 +3234,12 @@
     "newRegistrations": "Neu-Registrierungen",
     "tenantSettings": "Instanz-Einstellungen",
     "disconnectConfirm": "Möchtest du die Verbindung wirklich trennen?",
-    "disconnectHint": "Die Verbindung kann jederzeit wiederhergestellt werden"
+    "disconnectHint": "Die Verbindung kann jederzeit wiederhergestellt werden",
+    "telegramLinkTitle": "Telegram verbinden",
+    "telegramLinkHint": "Tippe in Telegram auf „Starten“. Der Link gilt 15 Minuten und nur einmal.",
+    "telegramLinkOpen": "Telegram öffnen",
+    "telegramLinkFailed": "Der Telegram-Link konnte nicht erstellt werden. Bitte versuche es später erneut.",
+    "telegramLinkRateLimited": "Du hast gerade mehrere Telegram-Links erstellt. Bitte warte ein paar Minuten."
   },
   "openFile": {
     "linkFailed": "Der Link konnte nicht geöffnet werden.",
