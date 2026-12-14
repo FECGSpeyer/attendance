@@ -3234,7 +3234,12 @@
     "newRegistrations": "Новые регистрации",
     "tenantSettings": "Настройки экземпляра",
     "disconnectConfirm": "Точно отключить?",
-    "disconnectHint": "Подключение можно восстановить в любой момент"
+    "disconnectHint": "Подключение можно восстановить в любой момент",
+    "telegramLinkTitle": "Подключить Telegram",
+    "telegramLinkHint": "Нажми «Запустить» в Telegram. Ссылка действует 15 минут и только один раз.",
+    "telegramLinkOpen": "Открыть Telegram",
+    "telegramLinkFailed": "Не удалось создать ссылку для Telegram. Попробуй позже.",
+    "telegramLinkRateLimited": "Только что было создано несколько ссылок для Telegram. Подожди несколько минут."
   },
   "openFile": {
     "linkFailed": "Не удалось открыть ссылку.",

@@ -31,24 +31,53 @@ function base64url(buf: ArrayBuffer): string {
   return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/** Constant time, also for different lengths. */
 function sameText(a: string, b: string): boolean {
-  if (a.length !== b.length) { return false; }
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) { diff |= a.charCodeAt(i) ^ b.charCodeAt(i); }
+  const n = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < n; i++) { diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); }
   return diff === 0;
 }
+
+/** A "send card" link works this long, and only once (telegram_card_link_uses). */
+export const CARD_LINK_TTL_MS = 30 * 60 * 1000;
 
 /**
  * Signature for the "send card" link (startgroup parameter), so only Attendix can
  * create a card for a Termin. Keyed with the bot token, which only the server knows.
+ * Covers the expiry ([expires], unix seconds in base 36): Telegram posts the
+ * parameter visibly in the group ("/start@bot c…"), so it must not work forever.
  */
-export async function cardSignature(token: string, attendanceId: number): Promise<string> {
-  const sig = await hmac(new TextEncoder().encode(token), `card:${attendanceId}`);
+export async function cardSignature(token: string, attendanceId: number, expires: string): Promise<string> {
+  const sig = await hmac(new TextEncoder().encode(token), `card:${attendanceId}:${expires}`);
   return base64url(sig).slice(0, 16);
 }
 
-export async function verifyCardSignature(token: string, attendanceId: number, sig: string): Promise<boolean> {
-  return sameText(await cardSignature(token, attendanceId), sig);
+/** startgroup parameter c<attendanceId>_<expires>_<signature> (at most 41 of 64 characters). */
+export async function cardLinkPayload(token: string, attendanceId: number, now: Date = new Date()): Promise<string> {
+  const expires = Math.floor((now.getTime() + CARD_LINK_TTL_MS) / 1000).toString(36);
+  return `c${attendanceId}_${expires}_${await cardSignature(token, attendanceId, expires)}`;
+}
+
+export const CARD_START_RE = /^\/start(?:@\w+)?\s+c(\d{1,15})_([0-9a-z]{1,8})_([A-Za-z0-9_-]{16})$/;
+
+/**
+ * Checks "/start c…": the signature (incl. expiry) and that it has not expired.
+ * Whether it was used before is checked against the database (index.ts).
+ * null: not a card command at all.
+ */
+export async function verifyCardStart(
+  token: string,
+  text: string,
+  now: Date = new Date(),
+): Promise<null | { ok: false } | { ok: true; attendanceId: number; signature: string }> {
+  const m = CARD_START_RE.exec(text);
+  if (!m) { return null; }
+  const attendanceId = Number(m[1]);
+  const expires = m[2];
+  if (!sameText(await cardSignature(token, attendanceId, expires), m[3])) { return { ok: false }; }
+  if (parseInt(expires, 36) * 1000 <= now.getTime()) { return { ok: false }; }
+  return { ok: true, attendanceId, signature: m[3] };
 }
 
 export interface WebAppSession {

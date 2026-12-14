@@ -1,0 +1,5 @@
+# Telegram (webhook, Mini App page) calls this function without a Supabase JWT.
+# The app's calls (link_token, card_link) check the user's JWT in index.ts (userIdFromJwt),
+# Telegram updates the X-Telegram-Bot-Api-Secret-Token header, Mini App calls Telegram's initData.
+[functions.attendix-bot]
+verify_jwt = false

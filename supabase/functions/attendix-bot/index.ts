@@ -1,21 +1,29 @@
 // supabase/functions/attendix-bot/index.ts
-// Deploy: supabase functions deploy attendix-bot --no-verify-jwt
+// Deploy: supabase functions deploy attendix-bot --no-verify-jwt (the flag is required;
+// config.toml records the same for deploys from a project with this folder)
 // Telegram webhook for @attendix_bot.
 //
-// The app links an account via https://t.me/attendix_bot?start=<userId>
-// (notifications.page.ts → connectTelegram). Telegram then posts
-// "/start <userId>" here and we store the chat id in notifications.telegram_chat_id.
+// Taken over from FECGSpeyer/attendance (state a6099c6) to fix the account
+// link (link.ts, tests: link.test.ts). It needs the `_shared` modules of that
+// repo, so it is still deployed from there (see the PR / docs for the steps).
 //
-// Rebuilt on 23.10.2026: the deployed source could not be downloaded from
-// Supabase Cloud anymore.
+// Account link (link.ts, table telegram_link_tokens, supabase/sql/telegram_link_tokens.sql):
+// POST { action: 'link_token' }  (app, with the user's JWT) → { url, expiresAt }:
+//      https://t.me/<bot>?start=<one-time token>, valid 15 minutes. Telegram then posts
+//      "/start <token>" here and we store the chat id in notifications.telegram_chat_id of
+//      the account the token was made for. The old links ?start=<userId> are refused.
+//      At most 5 links per account in 15 minutes (429 rate_limited; RPC telegram_link_token_issue).
+// "/trennen" (also /unlink, /stop) in the private chat disconnects it from every account.
 //
-// Optional secret TELEGRAM_WEBHOOK_SECRET: when set, requests must carry the
-// same value in X-Telegram-Bot-Api-Secret-Token (pass it as secret_token to setWebhook).
+// Required secret TELEGRAM_WEBHOOK_SECRET: Telegram updates must carry the same value in
+// X-Telegram-Bot-Api-Secret-Token (pass it as secret_token to setWebhook); without it
+// every update is refused.
 //
 // Termin card in Telegram groups (22.11.2026, table telegram_cards, supabase/sql/telegram_cards.sql):
 // POST { action: 'card_link', attendanceId }  (app, with the user's JWT) → { url }:
-//      https://t.me/<bot>?startgroup=c<attendanceId>_<signature>. Telegram lets the leader pick a
-//      group, adds the bot and posts "/start@<bot> c…" there; the bot then posts the card.
+//      https://t.me/<bot>?startgroup=c<attendanceId>_<expiry>_<signature>, valid 30 minutes and
+//      once (table telegram_card_link_uses). Telegram lets the leader pick a group, adds the bot
+//      and posts "/start@<bot> c…" there; the bot then posts the card.
 // Card buttons: "Zusagen" (callback p:<key>) signs in right away, "Später" / "Absagen" open the
 //      Mini App (t.me/<bot>/<app>?startapp=<key>-l|x) to give a reason, "Aktualisieren" (r:<key>).
 // GET                                          the Mini App page (miniapp.ts).
@@ -28,21 +36,33 @@ import { Lang, normalizeLang, t } from '../_shared/i18n.ts';
 import { applySelfStatus, LoadedAttendance, reasonsOf, SelfStatus } from '../_shared/self-status.ts';
 import {
   BOT_USERNAME,
+  CARD_POST_ROLES,
   CardRow,
   cardTitle,
   cardWhen,
   counts,
   LinkedPerson,
   loadCardAttendance,
-  MANAGER_ROLES,
   personsForTelegramUser,
   renderCard,
 } from './card.ts';
+import {
+  isUnlinkCommand,
+  issueLinkToken,
+  linkedAccountText,
+  linkInvalidText,
+  linkTelegramChat,
+  type LinkTokenStore,
+  maskEmail,
+  unlinkedText,
+  unlinkTelegramChat,
+  webhookAuthorized,
+} from './link.ts';
 import { MINIAPP_HTML } from './miniapp.ts';
-import { cardSignature, randomKey, tg, verifyCardSignature, verifyInitData } from './telegram.ts';
+import { CARD_LINK_TTL_MS, cardLinkPayload, randomKey, tg, verifyCardStart, verifyInitData } from './telegram.ts';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CARD_START_RE = /^\/start(?:@\w+)?\s+c(\d{1,15})_([A-Za-z0-9_-]{16})$/;
+// Card links from before the expiry (c<id>_<signature>): answered as invalid.
+const OLD_CARD_START_RE = /^\/start(?:@\w+)?\s+c\d{1,15}_[A-Za-z0-9_-]{16}$/;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -67,48 +87,152 @@ async function reply(token: string, chatId: number, text: string): Promise<void>
 }
 
 // ---------------------------------------------------------------------------
-// Account link (private chat)
+// Account link (private chat), see link.ts
 
-async function handleLink(token: string, chatId: number, text: string, lang: Lang): Promise<void> {
-  const userId = text.split(/\s+/)[1] ?? '';
-  if (!UUID_RE.test(userId)) {
-    await reply(token, chatId, t(lang, 'bot.welcome'));
+const linkStore: LinkTokenStore = {
+  async issueToken({ userId, tokenHash, ttlMs, max, windowMs }) {
+    // RPC: rate limit, end the open links, insert and clean up in one transaction
+    // per account (supabase/sql/telegram_link_tokens.sql).
+    const { data, error } = await supabase.rpc('telegram_link_token_issue', {
+      p_user_id: userId,
+      p_token_hash: tokenHash,
+      p_ttl_seconds: Math.round(ttlMs / 1000),
+      p_max: max,
+      p_window_seconds: Math.round(windowMs / 1000),
+    });
+    if (error) { throw error; }
+    return data ? String(data) : null;
+  },
+  async consumeToken(tokenHash, now) {
+    // One UPDATE: two parallel "/start <token>" can never both get the account.
+    const { data, error } = await supabase
+      .from('telegram_link_tokens')
+      .update({ used_at: now })
+      .eq('token_hash', tokenHash)
+      .is('used_at', null)
+      .gt('expires_at', now)
+      .select('user_id');
+    if (error) { throw error; }
+    return data?.[0]?.user_id ? String(data[0].user_id) : null;
+  },
+  async setChatId(userId, chatId) {
+    const { data, error } = await supabase
+      .from('notifications')
+      .update({ telegram_chat_id: chatId, telegram_linked_at: new Date().toISOString() })
+      .eq('id', userId)
+      .select('id, language');
+    if (error) { throw error; }
+    return { found: Boolean(data?.length), language: data?.[0]?.language ?? null };
+  },
+  async clearChat(chatId) {
+    const { data, error } = await supabase
+      .from('notifications')
+      .update({ telegram_chat_id: '', telegram_linked_at: null })
+      .eq('telegram_chat_id', chatId)
+      .select('id');
+    if (error) { throw error; }
+    return data?.length ?? 0;
+  },
+};
+
+/** "/trennen": disconnects this chat from every account (also one whose link was forwarded). */
+async function handleUnlink(token: string, chatId: number, lang: Lang): Promise<void> {
+  let count: number;
+  try {
+    count = await unlinkTelegramChat(linkStore, chatId);
+  } catch (error) {
+    console.error('Telegram unlink failed:', error);
+    await reply(token, chatId, t(lang, 'bot.failed'));
     return;
   }
-  const { data, error } = await supabase
-    .from('notifications')
-    .update({ telegram_chat_id: String(chatId) })
-    .eq('id', userId)
-    .select('id, language');
+  await reply(token, chatId, unlinkedText(lang, count));
+}
 
-  if (error) {
-    console.error('Failed to store chat id:', error);
+async function handleLink(token: string, chatId: number, text: string, lang: Lang): Promise<void> {
+  let result;
+  try {
+    result = await linkTelegramChat(linkStore, text, chatId);
+  } catch (error) {
+    console.error('Telegram link failed:', error);
     await reply(token, chatId, t(lang, 'bot.failed'));
-  } else if (!data?.length) {
-    await reply(token, chatId, t(lang, 'bot.notFound'));
-  } else {
-    if (data[0].language) lang = normalizeLang(data[0].language);
-    await reply(token, chatId, t(lang, 'bot.linked'));
+    return;
   }
+  if (result.language) { lang = normalizeLang(result.language); }
+  switch (result.outcome) {
+    case 'welcome': return reply(token, chatId, t(lang, 'bot.welcome'));
+    case 'invalid': return reply(token, chatId, linkInvalidText(lang));
+    case 'notFound': return reply(token, chatId, t(lang, 'bot.notFound'));
+    case 'linked': {
+      const masked = await maskedEmailOf(result.userId);
+      return reply(token, chatId, t(lang, 'bot.linked') + (masked ? `\n${linkedAccountText(lang, masked)}` : ''));
+    }
+  }
+}
+
+async function maskedEmailOf(userId: string | null): Promise<string | null> {
+  if (!userId) { return null; }
+  try {
+    const { data } = await supabase.auth.admin.getUserById(userId);
+    return maskEmail(data?.user?.email);
+  } catch {
+    return null;
+  }
+}
+
+async function userIdFromJwt(req: Request): Promise<string | null> {
+  const m = /^Bearer\s+(\S+)$/i.exec(req.headers.get('Authorization') ?? '');
+  if (!m) { return null; }
+  const jwt = m[1];
+  const { data } = await supabase.auth.getUser(jwt);
+  return data?.user?.id ?? null;
+}
+
+/** App: one-time link for the signed-in account. */
+async function handleLinkToken(req: Request): Promise<Response> {
+  const userId = await userIdFromJwt(req);
+  if (!userId) { return json({ error: 'unauthorized' }, 401); }
+  const result = await issueLinkToken(linkStore, userId, BOT_USERNAME);
+  if (!result.ok) { return json({ error: result.error }, 429); }
+  return json({ url: result.url, expiresAt: result.expiresAt });
 }
 
 // ---------------------------------------------------------------------------
 // Card
 
-async function postCard(token: string, chatId: number, attendanceId: number, sig: string, lang: Lang): Promise<void> {
-  if (!(await verifyCardSignature(token, attendanceId, sig))) {
-    await reply(token, chatId, t(lang, 'tgcard.invalidLink'));
-    return;
+/**
+ * Uses a "send card" link once: the signature is stored in
+ * telegram_card_link_uses (primary key), a second "/start@bot c…" with the
+ * same link (it is visible in the group) is refused. false = already used.
+ */
+async function useCardLink(signature: string, attendanceId: number): Promise<boolean> {
+  const { error } = await supabase.from('telegram_card_link_uses').insert({ signature, attendance_id: attendanceId });
+  if (!error) {
+    // Rows are only needed while a link could still be valid.
+    const cutoff = new Date(Date.now() - 2 * CARD_LINK_TTL_MS).toISOString();
+    await supabase.from('telegram_card_link_uses').delete().lt('used_at', cutoff);
+    return true;
   }
+  if (error.code === '23505') { return false; }
+  throw error;
+}
+
+async function postCard(token: string, chatId: number, text: string, lang: Lang): Promise<boolean> {
+  const start = await verifyCardStart(token, text);
+  if (!start && !OLD_CARD_START_RE.test(text)) { return false; }
+  if (!start || !start.ok || !(await useCardLink(start.signature, start.attendanceId))) {
+    await reply(token, chatId, t(lang, 'tgcard.invalidLink'));
+    return true;
+  }
+  const attendanceId = start.attendanceId;
   const { data: att } = await supabase.from('attendance').select('id, tenantId').eq('id', attendanceId).maybeSingle();
   const loaded = att ? await loadCardAttendance(supabase, { attendance_id: att.id, tenant_id: att.tenantId }) : null;
   if (!att || !loaded) {
     await reply(token, chatId, t(lang, 'tgcard.notFound'));
-    return;
+    return true;
   }
   const key = randomKey();
   const sent = await tg(token, 'sendMessage', { chat_id: chatId, ...(await renderCard(supabase, loaded, key)) });
-  if (!sent?.message_id) { return; }
+  if (!sent?.message_id) { return true; }
   const { error } = await supabase.from('telegram_cards').insert({
     key,
     attendance_id: att.id,
@@ -117,6 +241,7 @@ async function postCard(token: string, chatId: number, attendanceId: number, sig
     message_id: sent.message_id,
   });
   if (error) { console.error('telegram_cards insert failed', error); }
+  return true;
 }
 
 async function cardByKey(key: string): Promise<CardRow | null> {
@@ -223,9 +348,7 @@ async function handleCallback(token: string, query: any): Promise<void> {
 // App: link to post a card
 
 async function handleCardLink(req: Request, body: Record<string, unknown>, token: string): Promise<Response> {
-  const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
-  const { data: auth } = jwt ? await supabase.auth.getUser(jwt) : { data: null };
-  const userId = auth?.user?.id;
+  const userId = await userIdFromJwt(req);
   if (!userId) { return json({ error: 'unauthorized' }, 401); }
 
   const attendanceId = Number(body.attendanceId);
@@ -238,10 +361,10 @@ async function handleCardLink(req: Request, body: Record<string, unknown>, token
     .eq('tenantId', att.tenantId)
     .eq('userId', userId)
     .maybeSingle();
-  if (!tu || !MANAGER_ROLES.includes(Number(tu.role))) { return json({ error: 'forbidden' }, 403); }
+  // Same answer as for a Termin that does not exist: no hint which ids exist in other tenants.
+  if (!tu || !CARD_POST_ROLES.includes(Number(tu.role))) { return json({ error: 'not_found' }, 404); }
 
-  const sig = await cardSignature(token, att.id);
-  return json({ url: `https://t.me/${BOT_USERNAME}?startgroup=c${att.id}_${sig}` });
+  return json({ url: `https://t.me/${BOT_USERNAME}?startgroup=${await cardLinkPayload(token, att.id)}` });
 }
 
 // ---------------------------------------------------------------------------
@@ -302,18 +425,22 @@ async function handleWebAppLoad(token: string, body: Record<string, unknown>, fa
   });
 }
 
+const REASON_MAX = 300;
+
 async function handleWebAppSubmit(token: string, body: Record<string, unknown>, fallbackLang: Lang): Promise<Response> {
   const ctx = await webAppContext(token, body, fallbackLang);
   if ('error' in ctx) { return ctx.error!; }
   const { lang, card, loaded, persons } = ctx;
   const wanted = body.status;
   if (wanted !== 'late' && wanted !== 'excused') { return json({ error: 'invalid_status', message: t(lang, 'tgcard.failed') }); }
-  if (!String(body.reason ?? '').trim()) { return json({ error: 'reason_required', message: t(lang, 'tgapp.reasonRequired') }); }
+  // Same limit as the Mini App's text field (maxlength 300), counted in characters.
+  const reason = Array.from(String(body.reason ?? '').trim()).slice(0, REASON_MAX).join('');
+  if (!reason) { return json({ error: 'reason_required', message: t(lang, 'tgapp.reasonRequired') }); }
 
   let saved = 0;
   let lastError = '';
   for (const p of persons) {
-    const result = await applySelfStatus(supabase, loaded, p.personId, wanted, body.reason, 'attendix-bot');
+    const result = await applySelfStatus(supabase, loaded, p.personId, wanted, reason, 'attendix-bot');
     if (result.ok) { saved++; } else { lastError = result.error ?? 'write_failed'; }
   }
   if (!saved) { return json({ error: lastError, message: errorText(lang, lastError) }); }
@@ -336,13 +463,13 @@ async function handleUpdate(token: string, update: any): Promise<void> {
   const lang = normalizeLang(message?.from?.language_code);
   if (!chatId) { return; }
 
-  const card = CARD_START_RE.exec(text);
-  if (card) {
-    await postCard(token, chatId, Number(card[1]), card[2], lang);
-    return;
-  }
+  if (await postCard(token, chatId, text, lang)) { return; }
   // In groups the bot stays quiet (joins, other commands, replies).
   if (!isPrivate) { return; }
+  if (isUnlinkCommand(text)) {
+    await handleUnlink(token, chatId, lang);
+    return;
+  }
   if (!text.startsWith('/start')) {
     await reply(token, chatId, t(lang, 'bot.hello'));
     return;
@@ -366,7 +493,7 @@ Deno.serve(async (req) => {
   const token = Deno.env.get('TELEGRAM_BOT_TOKEN');
   if (!token) {
     console.error('TELEGRAM_BOT_TOKEN not configured');
-    return new Response('ok');
+    return json({ error: 'not_configured' }, 503);
   }
 
   let body: any;
@@ -380,6 +507,7 @@ Deno.serve(async (req) => {
   if (typeof body?.action === 'string') {
     const fallbackLang = normalizeLang(req.headers.get('Accept-Language'));
     try {
+      if (body.action === 'link_token') { return await handleLinkToken(req); }
       if (body.action === 'card_link') { return await handleCardLink(req, body, token); }
       if (body.action === 'webapp_load') { return await handleWebAppLoad(token, body, fallbackLang); }
       if (body.action === 'webapp_submit') { return await handleWebAppSubmit(token, body, fallbackLang); }
@@ -390,8 +518,10 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Telegram updates only with the webhook secret (link.ts → webhookAuthorized).
   const webhookSecret = Deno.env.get('TELEGRAM_WEBHOOK_SECRET');
-  if (webhookSecret && req.headers.get('X-Telegram-Bot-Api-Secret-Token') !== webhookSecret) {
+  if (!webhookSecret) { console.error('TELEGRAM_WEBHOOK_SECRET not configured, update refused'); }
+  if (!webhookAuthorized(webhookSecret, req.headers.get('X-Telegram-Bot-Api-Secret-Token'))) {
     return new Response('Forbidden', { status: 403 });
   }
 

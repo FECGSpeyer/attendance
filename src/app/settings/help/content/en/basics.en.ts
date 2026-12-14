@@ -95,7 +95,7 @@ Moving an event also does the following:
     body: `You can send an event as a card to a Telegram group. Everyone in the group sees the date, time and place and can sign in or out right in Telegram. The card does not show how many have accepted or declined.
 
 **Send the card**
-Open the event, tap the menu (⋮) and then "Send as Telegram card". Tap "Open Telegram" and pick the group. @attendix_bot is added to the group if it isn't there yet and posts the card. Everyone who manages the event in Attendix can do this.
+Open the event, tap the menu (⋮) and then "Send as Telegram card". Tap "Open Telegram" and pick the group. @attendix_bot is added to the group if it isn't there yet and posts the card. Admins, people in charge and section leader helpers can do this, helpers cannot.
 
 **What members can do on the card**
 - **✅ Attend**: signs you in right away.

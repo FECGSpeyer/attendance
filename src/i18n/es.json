@@ -3234,7 +3234,12 @@
     "newRegistrations": "Registros nuevos",
     "tenantSettings": "Ajustes de la instancia",
     "disconnectConfirm": "¿Seguro que quieres desconectar?",
-    "disconnectHint": "La conexión se puede restablecer en cualquier momento"
+    "disconnectHint": "La conexión se puede restablecer en cualquier momento",
+    "telegramLinkTitle": "Conectar Telegram",
+    "telegramLinkHint": "Toca «Iniciar» en Telegram. El enlace es válido durante 15 minutos y una sola vez.",
+    "telegramLinkOpen": "Abrir Telegram",
+    "telegramLinkFailed": "No se pudo crear el enlace de Telegram. Inténtalo de nuevo más tarde.",
+    "telegramLinkRateLimited": "Acabas de crear varios enlaces de Telegram. Espera unos minutos."
   },
   "openFile": {
     "linkFailed": "No se pudo abrir el enlace.",

@@ -91,7 +91,7 @@ Für allgemeine Nachrichten ohne Terminbezug nutze stattdessen die Mitteilungen 
     body: `Du kannst einen Termin als Karte in eine Telegram-Gruppe schicken. Alle in der Gruppe sehen dort Datum, Uhrzeit und Ort und können sich direkt in Telegram an- oder abmelden. Wie viele zugesagt oder abgesagt haben, steht nicht auf der Karte.
 
 **Karte senden**
-Öffne den Termin, tippe auf das Menü (⋮) und dann auf "Als Telegram-Karte senden". Tippe auf "Telegram öffnen" und wähle die Gruppe aus. Der @attendix_bot wird dabei zur Gruppe hinzugefügt, falls er noch nicht drin ist, und postet die Karte. Das können alle, die den Termin in Attendix verwalten.
+Öffne den Termin, tippe auf das Menü (⋮) und dann auf "Als Telegram-Karte senden". Tippe auf "Telegram öffnen" und wähle die Gruppe aus. Der @attendix_bot wird dabei zur Gruppe hinzugefügt, falls er noch nicht drin ist, und postet die Karte. Das können Admins, Verantwortliche und Stimmführer-Helfer, Helfer nicht.
 
 **Was die Mitglieder auf der Karte tun können**
 - **✅ Zusagen**: meldet dich sofort an.

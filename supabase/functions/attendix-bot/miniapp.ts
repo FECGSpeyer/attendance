@@ -116,9 +116,10 @@ export const MINIAPP_HTML = `<!doctype html>
 
   function submit() {
     if (busy) { return; }
-    if (!(state.reason || '').trim()) { state.error = state.texts.reasonRequired; render(); return; }
+    var reason = Array.from((state.reason || '').trim()).slice(0, 300).join('');
+    if (!reason) { state.error = state.texts.reasonRequired; render(); return; }
     busy = true; state.error = ''; render();
-    call({ action: 'webapp_submit', initData: initData, status: mode, reason: state.reason })
+    call({ action: 'webapp_submit', initData: initData, status: mode, reason: reason })
       .then(function (res) {
         busy = false;
         if (res.ok) {
