@@ -17,8 +17,19 @@ import { escapeHtml } from './telegram.ts';
 export const BOT_USERNAME = Deno.env.get('TELEGRAM_BOT_USERNAME') || 'attendix_bot';
 export const MINIAPP_NAME = Deno.env.get('TELEGRAM_MINIAPP_NAME') || 'termin';
 
-// Roles that manage a Termin in the app (Role in src/app/utilities/constants.ts).
-export const MANAGER_ROLES = [1, 4, 5, 8, 9];
+// Roles as in lib/core/constants/enums.dart: 1 admin, 2 player, 3 viewer, 4 helper,
+// 5 responsible, 6 parent, 7 applicant, 8 voiceLeader (Stimmführer: a member), 9 voiceLeaderHelper.
+
+// May post a Termin card to a group: the same roles as canMutateAttendanceDetail in
+// lib/features/attendance/presentation/attendance_permissions.dart (canEdit without Helfer),
+// which shows the Telegram card button in the app.
+export const CARD_POST_ROLES = [1, 5, 9];
+
+// See the counts of a whole Termin privately under "Mein Status": Role.isConductor
+// (admin, viewer, responsible), who always see every group of the tenant in the app.
+// Not Helfer (4, 9): a tenant can limit them to their own group (attendance_all_groups),
+// and the counts are over all groups. Not Stimmführer (8): a member role.
+export const COUNT_ROLES = [1, 3, 5];
 
 export interface CardRow {
   id: number;
@@ -162,7 +173,7 @@ export async function personsForTelegramUser(
     .select('role')
     .eq('tenantId', loaded.a.tenantId)
     .in('userId', rows.map(r => r.id));
-  const manager = ((roles ?? []) as any[]).some(r => MANAGER_ROLES.includes(Number(r.role)));
+  const manager = ((roles ?? []) as any[]).some(r => COUNT_ROLES.includes(Number(r.role)));
 
   const { data: players } = await supabase
     .from('player')
