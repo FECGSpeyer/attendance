@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { withRegisterLink } from '../../utilities/register-link';
 import { supabase } from '../base/supabase';
 import { User } from '@supabase/supabase-js';
 import { DEFAULT_IMAGE } from '../../utilities/constants';
@@ -28,7 +29,8 @@ export class ImageService {
       .remove([imgPath]);
   }
 
-  async updateImage(id: number, image: File | Blob, appId: string, currentUserId?: string): Promise<string> {
+  /** `registerLink`: the registration link of a sign-up by link (sent as header). */
+  async updateImage(id: number, image: File | Blob, appId: string, currentUserId?: string, registerLink?: string): Promise<string> {
     const fileName = `${id}`;
 
     const { error } = await supabase.storage
@@ -45,15 +47,15 @@ export class ImageService {
       .getPublicUrl(fileName);
 
     if (appId && currentUserId === appId) {
-      await supabase
+      await withRegisterLink(supabase
         .from('player')
         .update({ img: data.publicUrl })
-        .match({ appId });
+        .match({ appId }), registerLink);
     } else {
-      await supabase
+      await withRegisterLink(supabase
         .from('player')
         .update({ img: data.publicUrl })
-        .match({ id });
+        .match({ id }), registerLink);
     }
 
     return data.publicUrl;

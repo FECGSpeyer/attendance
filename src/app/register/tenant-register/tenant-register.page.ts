@@ -60,7 +60,14 @@ export class TenantRegisterPage implements OnInit, OnDestroy {
 
     const pathParts = window.location.pathname.split('/');
     const registerId = pathParts[pathParts.length - 1];
-    this.tenantData = await this.db.getTenantByRegisterId(registerId);
+    try {
+      this.tenantData = await this.db.getTenantByRegisterId(registerId);
+    } catch (error) {
+      console.warn('Could not check the registration link:', error);
+      this.tenantData = null;
+      Utils.showToast(translate('tenantRegister.linkCheckFailed'), 'danger');
+      return;
+    }
     if (!this.tenantData) {
       Utils.showToast(translate('tenantRegister.invalidLink'));
       return;
@@ -92,7 +99,7 @@ export class TenantRegisterPage implements OnInit, OnDestroy {
       }
     }
 
-    this.groups = (await this.db.getGroups(this.tenantData.id)).filter(g => g.maingroup !== true);
+    this.groups = await this.db.getRegisterGroups(this.tenantData.register_id, this.tenantData.id);
     this.selectedGroupId = this.groups.length > 0 ? this.groups[0].id : null;
     if (this.groups.length === 0) {
       this.noGroupsAvailable = true;
@@ -339,7 +346,9 @@ export class TenantRegisterPage implements OnInit, OnDestroy {
         joined: dayjs().startOf('day').utc(true).toISOString(),
         notes: this.notes ?? '',
         self_register: true
-      }, true, this.tenantData.auto_approve_registrations ? Role.PLAYER : Role.APPLICANT, this.tenantData.id, this.password, this.tenantData.longName);
+      }, true, this.tenantData.auto_approve_registrations ? Role.PLAYER : Role.APPLICANT, this.tenantData.id, this.password, this.tenantData.longName,
+        // The database accepts a sign-up by link only with the link in the header.
+        this.tenantData.register_id);
 
       // A brand-new account only needs email confirmation when it was created
       // with a password. OTP registration already verified the email and signed
@@ -348,7 +357,7 @@ export class TenantRegisterPage implements OnInit, OnDestroy {
 
       // Only upload if addPlayer didn't already handle it (i.e., if we have a File object and img wasn't a data URL)
       if (this.tenantData?.registration_fields?.includes('picture') && this.profileImgFile && !this.profilePicture.startsWith('data:image/')) {
-        const url: string = await this.db.updateImage(userId, this.profileImgFile, this.db.user?.id);
+        const url: string = await this.db.updateImage(userId, this.profileImgFile, this.db.user?.id, this.tenantData.register_id);
         this.profilePicture = url;
       }
     } catch (error) {

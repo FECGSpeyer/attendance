@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { tenantEmbed } from '../../utilities/register-link';
 import { supabase } from '../base/supabase';
 import { ExtraField, FieldSelection, Organisation, OrganisationPersonFieldValue, Plan, Tenant, Player, Attendance } from '../../utilities/interfaces';
 import { Utils } from '../../utilities/Utils';
@@ -186,7 +187,7 @@ export class OrganisationService {
   async getInstancesOfOrganisation(orgId: number): Promise<Tenant[]> {
     const { data, error } = await supabase
       .from('tenant_group_tenants')
-      .select('tenant:tenant_id(*)')
+      .select<string, any>(tenantEmbed('tenant:tenant_id'))
       .eq('tenant_group', orgId);
 
     if (error) {
@@ -218,7 +219,7 @@ export class OrganisationService {
   async getOrganisationsFromUser(userId: string): Promise<Organisation[]> {
     const { data: tenants, error: fetchError } = await supabase
       .from('tenantUsers')
-      .select('*, tenantId(*)')
+      .select<string, any>(`*, ${tenantEmbed('tenantId')}`)
       .eq('userId', userId)
       .or('role.eq.1, role.eq.5');
 
@@ -252,7 +253,7 @@ export class OrganisationService {
 
     const { data, error } = await supabase
       .from('tenant_group_tenants')
-      .select('*, tenant:tenant_id(*)')
+      .select<string, any>(`*, ${tenantEmbed('tenant:tenant_id')}`)
       .eq('tenant_group', organisation.id);
 
     if (error) {
@@ -266,7 +267,7 @@ export class OrganisationService {
   async getLinkedTenants(tenantId: number): Promise<Tenant[]> {
     const { data: tenantGroupTenants, error: tenantGroupTenantsError } = await supabase
       .from('tenant_group_tenants')
-      .select('*, tenant:tenant_id(*)');
+      .select<string, any>(`*, ${tenantEmbed('tenant:tenant_id')}`);
 
     if (tenantGroupTenantsError) {
       Utils.showToast(translate('db.loadGroupMembersFailed'), 'danger');

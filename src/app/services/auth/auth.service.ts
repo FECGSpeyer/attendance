@@ -207,8 +207,10 @@ export class AuthService {
     password?: string,
     self_register?: boolean,
     getAppIdByEmail?: (email: string, tenantId: number, role?: Role) => Promise<{ userId: string; alreadyThere: boolean } | undefined>,
-    addUserToTenant?: (userId: string, role: Role, email: string, tenantId?: number) => Promise<void>,
-    updateTenantUser?: (updates: Partial<TenantUser>, userId: string) => Promise<void>
+    addUserToTenant?: (userId: string, role: Role, email: string, tenantId?: number, registerLink?: string) => Promise<void>,
+    updateTenantUser?: (updates: Partial<TenantUser>, userId: string) => Promise<void>,
+    /** The registration link of a sign-up by link, handed to `addUserToTenant` (sent as header). */
+    registerLink?: string,
   ): Promise<string> {
     const result = await getAppIdByEmail(email, tenantId, role);
     const { userId, alreadyThere } = result || {};
@@ -224,7 +226,7 @@ export class AuthService {
         }
         return userId;
       }
-      await addUserToTenant(userId, role, email, tenantId);
+      await addUserToTenant(userId, role, email, tenantId, registerLink);
       if (!self_register) {
         const { data, error } = await supabase.functions.invoke('attendix-user', {
           body: {
@@ -248,7 +250,7 @@ export class AuthService {
       });
 
       if (data?.length && data[0].id) {
-        await addUserToTenant(data[0].id, role, email, tenantId);
+        await addUserToTenant(data[0].id, role, email, tenantId, registerLink);
         return data[0].id;
       }
     }
@@ -262,7 +264,7 @@ export class AuthService {
         throw new Error(translate('db.createAccountFailed'));
       }
 
-      await addUserToTenant(data.user.id, role, email);
+      await addUserToTenant(data.user.id, role, email, tenantId, registerLink);
       return data.user.id;
     } catch (e: any) {
       throw new Error(e.message || translate('db.createAccountFailed'));

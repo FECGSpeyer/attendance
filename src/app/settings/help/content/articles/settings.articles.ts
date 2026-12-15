@@ -90,8 +90,8 @@ Diese Felder gelten nur für die aktuelle [[Instanz]]. Gehört die Instanz zu ei
     id: 'settings-registration-link',
     title: 'Registrierungslink freigeben',
     categoryId: 'settings',
-    keywords: ['einladungslink', 'anmeldelink', 'selbstregistrierung aktivieren', 'link kopieren'],
-    body: `Unter "Einstellungen → Allgemein" aktivierst du "Registrierung erlauben", damit neue Personen sich über einen Link selbst anmelden können. Attendix erzeugt dabei einen individuellen Link (attendix.de/register/…), den du kopieren und z. B. per WhatsApp oder E-Mail teilen kannst.
+    keywords: ['einladungslink', 'anmeldelink', 'selbstregistrierung aktivieren', 'link kopieren', 'link lädt nicht', 'registrierungslink fehlt'],
+    body: `Unter "Einstellungen → Allgemein" aktivierst du "Registrierung erlauben", damit neue Personen sich über einen Link selbst anmelden können. Attendix erzeugt dabei einen individuellen Link (attendix.de/register/…), den du kopieren und z. B. per WhatsApp oder E-Mail teilen kannst. Den Link sehen nur [[Administrator|Administratoren]] und [[Verantwortlicher|Verantwortliche]] der Instanz. Wer sich über den Link anmeldet, wird nur mit dem gültigen Link aufgenommen. Konnte der Link gerade nicht geladen werden, ist der Schalter gesperrt und ein Hinweis erscheint: Tippe darauf, um es erneut zu versuchen. Beim Speichern bleibt die Registrierung dann unverändert. Kann die Anmeldeseite den Link gerade nicht prüfen (z. B. ohne Internet), erscheint dort der Hinweis, es erneut zu versuchen; der Link ist dadurch nicht ungültig.
 
 Zusätzlich legst du fest, welche Angaben bei der Anmeldung abgefragt werden (Name, Geburtsdatum, Foto, [[Gruppe]], [[Zusatzfeld|Zusatzfelder]] …) und ob neue Anmeldungen automatisch freigeschaltet werden oder als [[Bewerber]] auf eine Bestätigung warten.`,
   },

@@ -1,4 +1,5 @@
 import { Injectable, WritableSignal, signal } from '@angular/core';
+import { tenantEmbed } from '../../utilities/register-link';
 import { supabase } from '../base/supabase';
 import {
   AttendanceType,
@@ -209,7 +210,7 @@ export class CrossTenantService {
   async getTenantsFromUser(userId: string, linkedTenants: Tenant[]): Promise<Tenant[]> {
     const { data, error } = await supabase
       .from('tenantUsers')
-      .select('*, tenantId(*)')
+      .select<string, any>(`*, ${tenantEmbed('tenantId')}`)
       .eq('userId', userId);
 
     if (error) {
