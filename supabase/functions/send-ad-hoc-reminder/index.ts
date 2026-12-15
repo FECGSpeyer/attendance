@@ -10,8 +10,9 @@
 // anon key is refused) with a sending role in exactly this tenant (guard.ts:
 // Admin, Verantwortlicher, Stimmführer-Helfer; Helfer only for one person).
 // The Termin is read by id AND tenantId, attendees only from that tenant, and
-// archived people (player.left) get neither push, Telegram nor mail. The
-// sender's title and message are escaped in the mail.
+// archived people (player.left) get neither push, Telegram nor mail; an
+// archived caller may not send. An empty list of persons reminds nobody.
+// The sender's title and message are escaped in the mail and in Telegram.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { sendPushToUser } from '../_shared/send-push.ts'
@@ -19,8 +20,8 @@ import { sendEmail } from '../_shared/send-email.ts'
 import { logNotification } from '../_shared/log-notification.ts'
 import { formatDate, Lang, normalizeLang, t, tenantLanguage, userLanguages } from '../_shared/i18n.ts'
 import { bearerToken } from '../_shared/caller.ts'
-import { allPages, archivedUserIds, chunk, playerPageFor } from '../_shared/archived.ts'
-import { maySend, parseRequest, plainSubject, reminderEmailHtml } from './guard.ts'
+import { allPages, archivedUserIds, callerArchived, chunk, normalizeUserId, playerPageFor } from '../_shared/archived.ts'
+import { maySend, parseRequest, plainSubject, reminderEmailHtml, reminderTelegramHtml, targetsNobody } from './guard.ts'
 
 const VIEWER_ROLE = 3;
 const TELEGRAM_TIMEOUT_MS = 10_000;
@@ -84,6 +85,14 @@ Deno.serve(async (req) => {
     }
     const roles = (memberships ?? []).map((m: { role: number }) => Number(m.role));
     if (!maySend(roles, { playerAppId, playerAppIds })) return reply({ error: 'Forbidden' }, 403);
+    // An archived person keeps their tenantUsers role, but may not send.
+    // A failed read ends up in the 500 below.
+    if (await callerArchived(supabase, tenantId, callerId)) return reply({ error: 'Forbidden' }, 403);
+
+    // A list of persons that is empty (none of them has an account): nobody.
+    if (targetsNobody({ playerAppId, playerAppIds })) {
+      return reply({ sent: 0, recipients: 0, emailsSent: 0 });
+    }
 
     const startedAt = Date.now();
     console.log(`[send-ad-hoc-reminder] start attendanceId=${attendanceId} tenantId=${tenantId}`);
@@ -129,7 +138,7 @@ Deno.serve(async (req) => {
       return reply({ error: 'No eligible users found' }, 404);
     }
 
-    let userIds = [...new Set(tenantUsers.map(tu => tu.userId))];
+    let userIds = [...new Set(tenantUsers.map(tu => normalizeUserId(tu.userId)).filter(Boolean))];
     console.log(`[send-ad-hoc-reminder] tenant=${tenantId} tenantUsers=${userIds.length}`);
 
     // Exclude users linked to an archived player (player.left != null) in this tenant.
@@ -211,12 +220,11 @@ Deno.serve(async (req) => {
         : t(lang, 'reminder.body', { type: typeName, date: formattedDate });
       const body = message || defaultBody;
       const pushTitle = title || t(lang, 'reminder.title');
-      const link = `\n\n[${t(lang, 'qp.openAttendance')}](https://attendix.de/open-attendance?id=${attendanceId}&tenantId=${tenantId})`;
       return {
         body,
         pushTitle,
         pushBody: `${body}`,
-        telegramMessage: `*${pushTitle}*\n\n${body}${link}`,
+        telegramMessage: reminderTelegramHtml(pushTitle, body, attendanceId, tenantId, t(lang, 'qp.openAttendance')),
         subject: plainSubject(title || t(lang, 'reminder.subject', { type: typeName, date: formattedDate })),
       };
     };
@@ -247,7 +255,7 @@ Deno.serve(async (req) => {
           const res = await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: config.telegram_chat_id, text: telegramMessage, parse_mode: 'Markdown' }),
+            body: JSON.stringify({ chat_id: config.telegram_chat_id, text: telegramMessage, parse_mode: 'HTML', disable_web_page_preview: true }),
             signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
           });
           await res.body?.cancel();
@@ -295,21 +303,27 @@ Deno.serve(async (req) => {
       // include ALL persons (any status + null) for those players so they receive
       // the email even though they haven't confirmed. Otherwise only send to
       // confirmed attendees (non-null status) to avoid spamming non-participants.
-      let attendeesQuery = supabase
-        .from('person_attendances')
-        .select('person:player(id, tenantId, email, appId, instrument, firstName, lastName, left)')
-        .eq('attendance_id', attendanceId)
-        .range(0, 4999);
-
-      if (!playerAppIds) {
-        attendeesQuery = attendeesQuery.not('status', 'is', null);
+      // Page by page (PostgREST returns at most max_rows per request).
+      type AttendeeRow = { person: { tenantId: number | null; email: string | null; appId: string | null; instrument: number | null; left: string | null } | null };
+      let attendees: AttendeeRow[] = [];
+      let attendeesError: unknown = null;
+      try {
+        attendees = await allPages<AttendeeRow>((from, to) => {
+          let q = supabase
+            .from('person_attendances')
+            .select('id, person:player(id, tenantId, email, appId, instrument, firstName, lastName, left)')
+            .eq('attendance_id', attendanceId);
+          if (!playerAppIds) q = q.not('status', 'is', null);
+          // Embedded rows are typed as arrays by supabase-js; one person per row.
+          return q.order('id').range(from, to) as unknown as PromiseLike<{ data: AttendeeRow[] | null; error: unknown }>;
+        });
+      } catch (e) {
+        attendeesError = e;
       }
-
-      const { data: attendees, error: attendeesError } = await attendeesQuery;
 
       if (attendeesError) {
         console.error(`[send-ad-hoc-reminder] error fetching attendees for email:`, attendeesError);
-      } else if (attendees && attendees.length > 0) {
+      } else if (attendees.length > 0) {
         // Filter to attendees with an email who are NOT in the mainGroup and NOT
         // archived (left set), deduped by email.
         const emailSet = new Set<string>();
@@ -319,26 +333,32 @@ Deno.serve(async (req) => {
         const appIdSet = new Set<string>();
         // First person per email decides the language of that mail.
         const emailOwner = new Map<string, string | null>();
-        for (const row of attendees as { person: { tenantId: number | null; email: string | null; appId: string | null; instrument: number | null; left: string | null } | null }[]) {
+        const targetSet = playerAppIds ? new Set(playerAppIds) : null;
+        for (const row of attendees) {
           const person = row.person;
           if (!person) continue;
           if (Number(person.tenantId) !== tenantId) continue; // only people of this tenant
           if (person.left) continue; // skip archived people
-          if (person.appId && archivedAppIds.has(person.appId)) continue;
-          if (playerAppId && person.appId !== playerAppId) continue;
-          if (playerAppIds && (!person.appId || !playerAppIds.includes(person.appId))) continue;
+          const appId = normalizeUserId(person.appId);
+          if (appId && archivedAppIds.has(appId)) continue;
+          if (playerAppId && appId !== playerAppId) continue;
+          if (targetSet && (!appId || !targetSet.has(appId))) continue;
           const email = (person.email || '').trim();
           if (!email) continue;
           if (mainGroupId !== null && person.instrument === mainGroupId) continue;
           emailSet.add(email.toLowerCase());
-          if (!emailOwner.has(email.toLowerCase())) emailOwner.set(email.toLowerCase(), person.appId ?? null);
-          if (person.appId) appIdSet.add(person.appId);
+          if (!emailOwner.has(email.toLowerCase())) emailOwner.set(email.toLowerCase(), appId || null);
+          if (appId) appIdSet.add(appId);
         }
 
         if (emailSet.size > 0) {
           // One mail per language: app users in their language, others in the
           // instance default.
-          const userLangs = await userLanguages(supabase, Array.from(appIdSet));
+          // In chunks: `.in()` over thousands of UUIDs makes the URL too long.
+          const userLangs = new Map<string, Lang>();
+          for (const part of chunk(Array.from(appIdSet))) {
+            for (const [id, lang] of await userLanguages(supabase, part)) userLangs.set(normalizeUserId(id), lang);
+          }
           const defaultLang = await tenantLanguage(supabase, Number(tenantId));
           const byLang = new Map<Lang, string[]>();
           for (const [email, appId] of emailOwner) {

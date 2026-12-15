@@ -162,7 +162,7 @@
               <ion-icon slot="start" name="information-circle-outline"></ion-icon>
               <ion-label>{{ 'signout.legend' | transloco }}</ion-label>
             </ion-item>
-            @if (!isHelper) {
+            @if (canSendReminder) {
             <ion-item button detail="false" (click)="sendAdHocReminder(); optionsPopover.dismiss()">
               <ion-icon slot="start" name="notifications-outline"></ion-icon>
               <ion-label>{{ 'attendance.sendReminder' | transloco }}</ion-label>

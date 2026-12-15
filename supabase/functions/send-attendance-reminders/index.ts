@@ -9,6 +9,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { checkCronCaller } from '../_shared/caller.ts'
+import { archivedUserIds, playerPageFor } from '../_shared/archived.ts'
 import { sendPushToUser } from '../_shared/send-push.ts'
 import { logNotification } from '../_shared/log-notification.ts'
 import { formatDate, Lang, normalizeLang, t } from '../_shared/i18n.ts'
@@ -321,20 +322,17 @@ Deno.serve(async (req) => {
           // this tenant. Recipients are selected purely from tenantUsers/notifications,
           // which never reflect archival state — archival lives on player.left. Without
           // this guard, an archived person's leftover app account keeps getting reminders.
+          // Same rule as everywhere (_shared/archived.ts); a failed read skips
+          // this Termin instead of reminding archived people.
           if (eligibleUserIds.length > 0) {
-            const { data: archivedPlayers, error: archivedError } = await supabase
-              .from('player')
-              .select('appId')
-              .eq('tenantId', attType.tenant_id)
-              .not('left', 'is', null)
-              .not('appId', 'is', null)
-              .in('appId', eligibleUserIds)
-              .range(0, 4999);
-
-            if (archivedError) {
-              console.error(`[send-attendance-reminders] tenant=${attType.tenant_id} att=${attendance.id} error fetching archived players:`, archivedError);
-            } else if (archivedPlayers && archivedPlayers.length > 0) {
-              const archivedAppIds = new Set(archivedPlayers.map((p: { appId: string }) => p.appId));
+            let archivedAppIds: Set<string>;
+            try {
+              archivedAppIds = await archivedUserIds(playerPageFor(supabase, Number(attType.tenant_id)), eligibleUserIds);
+            } catch (archivedError) {
+              console.error(`[send-attendance-reminders] tenant=${attType.tenant_id} att=${attendance.id} error fetching archived players, skipped:`, archivedError);
+              continue;
+            }
+            if (archivedAppIds.size > 0) {
               eligibleUserIds = eligibleUserIds.filter((id: string) => !archivedAppIds.has(id));
               console.log(`[send-attendance-reminders] tenant=${attType.tenant_id} excluded ${archivedAppIds.size} archived player(s) from reminders`);
               if (eligibleUserIds.length === 0) {

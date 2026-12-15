@@ -33,7 +33,7 @@ import { renderHtml, renderText, TiptapNode } from "../_shared/message-render.ts
 import { formatDate, Lang, t, tenantLanguage } from "../_shared/i18n.ts";
 import { sendPushToUser } from "../_shared/send-push.ts";
 import { logNotification } from "../_shared/log-notification.ts";
-import { dropArchived } from "../_shared/archived.ts";
+import { callerArchived, dropArchived } from "../_shared/archived.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -621,6 +621,8 @@ async function preview(req: Request, admin: SupabaseClient, body: Record<string,
     .limit(1)
     .maybeSingle();
   if (!membership) return json({ error: "Forbidden" }, 403);
+  // An archived leader keeps the tenantUsers role, but may not preview.
+  if (await callerArchived(admin, tenantId, userData.user.id)) return json({ error: "Forbidden" }, 403);
 
   const input = (body.rule ?? {}) as Partial<Rule>;
   const rule: Rule = {

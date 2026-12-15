@@ -1,7 +1,7 @@
 // node --experimental-strip-types --test supabase/functions/send-ad-hoc-reminder/guard.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { maySend, parseRequest, plainSubject, reminderEmailHtml } from './guard.ts';
+import { maySend, parseRequest, plainSubject, reminderEmailHtml, reminderTelegramHtml, targetsNobody } from './guard.ts';
 
 const A = '11111111-2222-3333-4444-555555555555';
 const B = '66666666-7777-8888-9999-000000000000';
@@ -31,8 +31,6 @@ test('parseRequest: targets are account ids, empty entries dropped, duplicates m
   const r = parseRequest({ attendanceId: 1, tenantId: 1, playerAppIds: [A, null, '', A, B] });
   assert.equal(r.ok, true);
   if (r.ok) assert.deepEqual(r.req.playerAppIds, [A, B]);
-  const empty = parseRequest({ attendanceId: 1, tenantId: 1, playerAppIds: [] });
-  assert.equal(empty.ok && empty.req.playerAppIds, null);
   assert.equal(parseRequest({ attendanceId: 1, tenantId: 1, playerAppIds: ["a') or 1=1"] }).ok, false);
   assert.equal(parseRequest({ attendanceId: 1, tenantId: 1, playerAppIds: 'x' }).ok, false);
   assert.equal(parseRequest({ attendanceId: 1, tenantId: 1, playerAppId: 7 }).ok, false);
@@ -70,4 +68,41 @@ test('reminderEmailHtml escapes the sender text and keeps line breaks', () => {
 
 test('plainSubject removes line breaks and control characters', () => {
   assert.equal(plainSubject('Probe\r\nBcc: x@y.z\u0007'), 'Probe Bcc: x@y.z');
+});
+
+test('parseRequest: an empty list of persons means nobody, never everyone', () => {
+  for (const playerAppIds of [[], [null], ['', null]]) {
+    const r = parseRequest({ attendanceId: 1, tenantId: 1, playerAppIds });
+    assert.equal(r.ok, true);
+    if (r.ok) {
+      assert.deepEqual(r.req.playerAppIds, [], JSON.stringify(playerAppIds));
+      assert.equal(targetsNobody(r.req), true);
+    }
+  }
+  // no list at all: the whole Termin, as before
+  const all = parseRequest({ attendanceId: 1, tenantId: 1 });
+  assert.equal(all.ok && targetsNobody(all.req), false);
+  const one = parseRequest({ attendanceId: 1, tenantId: 1, playerAppId: A, playerAppIds: [] });
+  assert.equal(one.ok && targetsNobody(one.req), false);
+});
+
+test('parseRequest: account ids in lowercase', () => {
+  const r = parseRequest({ attendanceId: 1, tenantId: 1, playerAppId: A.toUpperCase(), playerAppIds: [B.toUpperCase(), B] });
+  assert.equal(r.ok, true);
+  if (r.ok) {
+    assert.equal(r.req.playerAppId, A);
+    assert.deepEqual(r.req.playerAppIds, [B]);
+  }
+});
+
+test('maySend: an empty list is not a single person for Helfer', () => {
+  assert.equal(maySend([4], { playerAppId: null, playerAppIds: [] }), false);
+});
+
+test('reminderTelegramHtml escapes title, text and link label', () => {
+  const html = reminderTelegramHtml('*Probe* <b>', '[klick](https://evil) _x_ & <i>', 4, 2, 'Öffnen');
+  assert.ok(html.startsWith('<b>*Probe* &lt;b&gt;</b>'));
+  assert.ok(html.includes('[klick](https://evil) _x_ &amp; &lt;i&gt;'));
+  assert.ok(!html.includes('<i>'));
+  assert.ok(html.endsWith('<a href="https://attendix.de/open-attendance?id=4&amp;tenantId=2">Öffnen</a>'));
 });

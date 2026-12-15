@@ -96,6 +96,15 @@ Diese Felder gelten nur für die aktuelle [[Instanz]]. Gehört die Instanz zu ei
 Zusätzlich legst du fest, welche Angaben bei der Anmeldung abgefragt werden (Name, Geburtsdatum, Foto, [[Gruppe]], [[Zusatzfeld|Zusatzfelder]] …) und ob neue Anmeldungen automatisch freigeschaltet werden oder als [[Bewerber]] auf eine Bestätigung warten.`,
   },
   {
+    id: 'settings-group-synonyms',
+    title: 'Synonyme für Gruppen generieren',
+    categoryId: 'settings',
+    keywords: ['synonyme', 'synonym', 'ki', 'automatisch zuordnen', 'dateinamen', 'noten zuordnen', 'gruppe bearbeiten', 'limit'],
+    body: `Öffne unter "Einstellungen → Gruppen" eine [[Gruppe]] und tippe neben "Synonyme" auf den Knopf zum Generieren. Attendix schlägt dann weitere Bezeichnungen vor (z. B. "Vl 1" für "Violine 1"), damit hochgeladene Noten anhand des Dateinamens der richtigen Gruppe zugeordnet werden. Was schon eingetragen ist, bleibt erhalten.
+
+Das dürfen Admins und Verantwortliche der [[Instanz]]. Damit es fair bleibt, gibt es ein Limit: pro Konto höchstens 30 Vorschläge in der Stunde und 200 am Tag, pro Instanz 100 in der Stunde. Ist das Limit erreicht, versuche es etwas später noch einmal.`,
+  },
+  {
     id: 'settings-delete-account',
     title: 'Konto vollständig löschen',
     categoryId: 'settings',

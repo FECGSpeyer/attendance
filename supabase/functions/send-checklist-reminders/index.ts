@@ -6,6 +6,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { sendPushToUser } from '../_shared/send-push.ts'
 import { intlLocale, Lang, normalizeLang, t } from '../_shared/i18n.ts'
 import { logNotification } from '../_shared/log-notification.ts'
+import { archivedUserIds, playerPageFor } from '../_shared/archived.ts'
 
 const DEFAULT_TIMEZONE = 'Europe/Berlin';
 
@@ -253,31 +254,29 @@ Deno.serve(async (req) => {
     // — archival lives on player.left — so an archived person's leftover app account
     // would otherwise keep getting checklist reminders. Keyed per (tenantId, appId)
     // because the same app account can be active in one tenant and archived in another.
+    // Same rule as everywhere (_shared/archived.ts). A tenant whose read fails
+    // is skipped this run instead of reminding archived people.
+    const usersByTenant = new Map<number, string[]>();
+    for (const tu of (allTenantUsers || [])) {
+      const tenantId = Number(tu.tenantId);
+      usersByTenant.set(tenantId, [...(usersByTenant.get(tenantId) ?? []), tu.userId]);
+    }
     const archivedByTenant = new Map<number, Set<string>>();
-    if (tenantIdsWithChecklists.length > 0) {
-      const { data: archivedPlayers, error: archivedError } = await supabase
-        .from('player')
-        .select('appId, tenantId')
-        .in('tenantId', tenantIdsWithChecklists)
-        .not('left', 'is', null)
-        .not('appId', 'is', null)
-        .range(0, 4999);
-
-      if (archivedError) {
-        console.error('[send-checklist-reminders] error fetching archived players:', archivedError);
-      } else {
-        for (const p of (archivedPlayers || [])) {
-          const set = archivedByTenant.get(p.tenantId) || new Set<string>();
-          set.add(p.appId);
-          archivedByTenant.set(p.tenantId, set);
-        }
+    const skippedTenants = new Set<number>();
+    for (const [tenantId, ids] of usersByTenant) {
+      try {
+        archivedByTenant.set(tenantId, await archivedUserIds(playerPageFor(supabase, tenantId), ids));
+      } catch (archivedError) {
+        console.error(`[send-checklist-reminders] tenant=${tenantId} error fetching archived players, skipped:`, archivedError);
+        skippedTenants.add(tenantId);
       }
     }
 
     // Create a map of tenantId -> eligible userIds
     const tenantEligibleUsers = new Map<number, string[]>();
     for (const tu of (allTenantUsers || [])) {
-      if (archivedByTenant.get(tu.tenantId)?.has(tu.userId)) continue; // skip archived
+      if (skippedTenants.has(Number(tu.tenantId))) continue;
+      if (archivedByTenant.get(Number(tu.tenantId))?.has(tu.userId)) continue; // skip archived
       const users = tenantEligibleUsers.get(tu.tenantId) || [];
       users.push(tu.userId);
       tenantEligibleUsers.set(tu.tenantId, users);

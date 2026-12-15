@@ -1,18 +1,23 @@
 // new-registration-notifier: tells the Admins/Verantwortliche of a tenant
-// about a self-registration. Called by the database webhook on new player
-// rows (payload { record } / { new }).
+// about a self-registration. Called by the database trigger on new player
+// rows (private.notify_edge_function, payload { record }).
 //
-// The gateway lets the anon key through, so the payload is not trusted: only
-// record.id and record.tenantId are taken from it, the person is read again
-// from the database (same id AND tenantId, self-registered, created in the
-// last REGISTRATION_WINDOW_MINUTES) and name, phone and group come from there.
+// Caller: only the trigger (header x-cron-secret = Function secret
+// CRON_SECRET, see supabase/sql/notify_edge_function_secret.sql) or the
+// service role. The payload is not trusted: only record.id and
+// record.tenantId are taken from it, the person is read again from the
+// database (same id AND tenantId, self-registered, not archived, created in
+// the last REGISTRATION_WINDOW_MINUTES and not in the future) and name, phone
+// and group come from there. Each person is announced once (marker through
+// edge_rate_take). Every outcome after the caller check gets the same answer.
 // Archived leaders (player.left) are left out.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { positiveId } from '../_shared/caller.ts';
+import { checkCronCaller, positiveId } from '../_shared/caller.ts';
 import { dropArchived } from '../_shared/archived.ts';
 import { sendPushToUser } from '../_shared/send-push.ts';
 import { logNotification } from '../_shared/log-notification.ts';
 import { Lang, normalizeLang, t } from '../_shared/i18n.ts';
+import { isFreshRegistration, NOTICE_MARKER_SECONDS, noticeBucket, registrationTelegramHtml } from './guard.ts';
 
 interface NotificationConfig {
   id: string;
@@ -25,8 +30,6 @@ interface NotificationConfig {
   language?: string | null;
 }
 
-/// A webhook call arrives seconds after the insert; older rows are refused.
-const REGISTRATION_WINDOW_MINUTES = 15;
 const TELEGRAM_TIMEOUT_MS = 10_000;
 
 const CORS_HEADERS = {
@@ -35,6 +38,11 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+/// The one answer for every outcome (sent, skipped, unknown person), so the
+/// answer tells nothing about the data.
+const done = () => new Response(JSON.stringify({ ok: true }), { headers: CORS_HEADERS });
+const failed = () => new Response(JSON.stringify({ error: 'Internal Server Error' }), { status: 500, headers: CORS_HEADERS });
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS_HEADERS });
@@ -42,30 +50,26 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') {
     return new Response('Method Not Allowed', { status: 405 });
   }
+  const caller = checkCronCaller((name) => req.headers.get(name), {
+    cronSecret: Deno.env.get('CRON_SECRET'),
+    serviceRoleKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),
+  });
+  if (!caller.ok) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: CORS_HEADERS });
+  }
   try {
     const payload = await req.json().catch(() => null);
-    if (!payload) {
-      return new Response('Bad Request: invalid JSON', { status: 400 });
-    }
-
-    // The DB trigger sends the new row under "new" or "record".
-    const record = payload.new ?? payload.record ?? payload;
-    if (!record) {
-      return new Response('Bad Request: missing record', { status: 400 });
+    const record = payload?.new ?? payload?.record ?? payload;
+    if (!record || typeof record !== 'object') {
+      return new Response('Bad Request', { status: 400 });
     }
 
     // Nothing to do for persons added by the leadership (no lookup needed).
-    if (record.self_register === false) {
-      return new Response(JSON.stringify({ message: 'Not registered by his own' }), { headers: CORS_HEADERS });
-    }
+    if (record.self_register === false) return done();
 
     const playerId = positiveId(record.id);
     const tenantId = positiveId(record.tenantId);
-    if (!playerId || !tenantId) {
-      return new Response(JSON.stringify({
-        error: 'Missing required parameters',
-      }), { status: 400, headers: CORS_HEADERS });
-    }
+    if (!playerId || !tenantId) return done();
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
@@ -82,28 +86,32 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (personError) {
       console.error(`[new-registration-notifier] tenant=${tenantId} player lookup failed:`, personError);
-      return new Response(JSON.stringify({ error: 'Lookup failed' }), { status: 500, headers: CORS_HEADERS });
+      return failed();
     }
-    if (!person || !person.self_register || person.left) {
-      return new Response(JSON.stringify({
-        message: 'Not registered by his own',
-        tenantId,
-      }), { headers: CORS_HEADERS });
-    }
-    const createdAt = Date.parse(String(person.created_at ?? ''));
-    if (!Number.isFinite(createdAt) || Date.now() - createdAt > REGISTRATION_WINDOW_MINUTES * 60_000) {
-      console.log(`[new-registration-notifier] tenant=${tenantId} registration not fresh, skipped`);
-      return new Response(JSON.stringify({ message: 'Not a new registration', tenantId }), { headers: CORS_HEADERS });
+    if (!isFreshRegistration(person, Date.now())) {
+      console.log(`[new-registration-notifier] tenant=${tenantId} not a fresh self-registration, skipped`);
+      return done();
     }
 
     const name = `${person.firstName ?? ''} ${person.lastName ?? ''}`.trim();
     const phone = person.phone;
     const pending = person.pending;
     const groupId = person.instrument;
-    if (!name) {
-      return new Response(JSON.stringify({
-        error: 'Missing required parameters',
-      }), { status: 400, headers: CORS_HEADERS });
+    if (!name) return done();
+
+    // Announce each registration once (a repeated call sends nothing).
+    const { data: first, error: markerError } = await supabase.rpc('edge_rate_take', {
+      p_bucket: noticeBucket(tenantId, playerId),
+      p_limit: 1,
+      p_window_seconds: NOTICE_MARKER_SECONDS,
+    });
+    if (markerError) {
+      console.error(`[new-registration-notifier] tenant=${tenantId} marker failed:`, markerError);
+      return failed();
+    }
+    if (first !== true) {
+      console.log(`[new-registration-notifier] tenant=${tenantId} already announced, skipped`);
+      return done();
     }
 
     console.log(`[new-registration-notifier] start tenant=${tenantId} pending=${!!pending}`);
@@ -116,14 +124,10 @@ Deno.serve(async (req) => {
       .eq('tenantId', tenantId);
     if (tenantError || !tenantData) {
       console.error(`[new-registration-notifier] tenant=${tenantId} tenantUsers lookup failed:`, tenantError);
-      return new Response(JSON.stringify({
-        error: 'Tenant users record not found',
-      }), { status: 404, headers: CORS_HEADERS });
+      return failed();
     }
     const leaderIds = await dropArchived(supabase, tenantId, [...new Set(tenantData.map((entry: { userId: string }) => entry.userId))]);
-    if (!leaderIds.length) {
-      return new Response(JSON.stringify({ message: 'No recipients', tenantId }), { headers: CORS_HEADERS });
-    }
+    if (!leaderIds.length) return done();
 
     const { data: notiData, error: notiError } = await supabase
       .from('notifications')
@@ -131,9 +135,7 @@ Deno.serve(async (req) => {
       .in('id', leaderIds);
     if (notiError || !notiData) {
       console.error(`[new-registration-notifier] tenant=${tenantId} notifications lookup failed:`, notiError);
-      return new Response(JSON.stringify({
-        error: 'Notification config not found',
-      }), { status: 404, headers: CORS_HEADERS });
+      return failed();
     }
 
     const recipients: { userId: string; chatId: string | null; pushEnabled: boolean; parallelMode: boolean; lang: Lang }[] = [];
@@ -162,9 +164,7 @@ Deno.serve(async (req) => {
       .single();
     if (tenantMetaError || !tenantMetadata) {
       console.error(`[new-registration-notifier] tenant=${tenantId} tenant lookup failed:`, tenantMetaError);
-      return new Response(JSON.stringify({
-        error: 'Tenant record not found',
-      }), { status: 404, headers: CORS_HEADERS });
+      return failed();
     }
     const tenantName = tenantMetadata.longName;
 
@@ -180,13 +180,12 @@ Deno.serve(async (req) => {
       group = groupData?.name ?? '';
     }
 
-    const detailLines = [name, phone, group].filter((line) => line && String(line).length).join('\n');
     const pushTitle = tenantName;
     const notifData = { type: 'registration', tenantId: String(tenantId) };
 
     for (const r of recipients) {
       const heading = t(r.lang, pending ? 'registration.pending' : 'registration.new');
-      const messageText = `*${tenantName}*\n${heading}\n${detailLines}`;
+      const messageText = registrationTelegramHtml(tenantName, heading, [name, phone, group]);
       // Push has no markdown — reuse the same content without the asterisks/newlines heading marker.
       const pushBody = `${heading} ${[name, group].filter((line) => line && String(line).length).join(', ')}`;
       let pushSent = 0;
@@ -204,7 +203,7 @@ Deno.serve(async (req) => {
         const res = await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: r.chatId, text: messageText, parse_mode: 'markdown' }),
+          body: JSON.stringify({ chat_id: r.chatId, text: messageText, parse_mode: 'HTML', disable_web_page_preview: true }),
           signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
         }).catch((e) => { console.error('[new-registration-notifier] Telegram failed:', e); return null; });
         await res?.body?.cancel();
@@ -228,14 +227,9 @@ Deno.serve(async (req) => {
     }
 
     console.log(`[new-registration-notifier] done tenant=${tenantId} recipients=${recipients.length}`);
-    return new Response(JSON.stringify({
-      message: 'Registration notification sent successfully',
-      tenantId,
-    }), { headers: CORS_HEADERS });
+    return done();
   } catch (error) {
     console.error('[new-registration-notifier] fatal:', error);
-    return new Response(JSON.stringify({
-      error: 'Internal Server Error',
-    }), { status: 500, headers: CORS_HEADERS });
+    return failed();
   }
 });

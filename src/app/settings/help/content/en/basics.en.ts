@@ -136,7 +136,7 @@ If the event was only just created, the Gemeinde App needs a few minutes to know
   'att-reminder': {
     title: 'Sending a reminder to members (ad-hoc reminder)',
     keywords: ['reminder', 'ad-hoc', 'adhoc', 'send notification', 'email', 'push', 'neutral', 'without status', 'no response', 'remind one person'],
-    body: `In addition to the automatic event reminders, you can remind people of an event manually at any time. Admins, responsibles and voice leader helpers can do this, only for events of their own instance. [[Helper|Helpers]] can only remind a single person (see below).
+    body: `In addition to the automatic event reminders, you can remind people of an event manually at any time. Admins, responsibles and voice leader helpers can do this, only for events of their own instance. [[Helper|Helpers]] can only remind a single person (see below). Other roles, such as [[Observer|Observers]], don't see the reminder in the menu at all.
 
 **Remind everyone**
 Open the event, tap the menu (⋮) and then "Send reminder". Subject and message are pre-filled with event type, date and time and can be changed freely. If there are still people without a status ("Neutral") in the event, **"Only people without status"** lets you remind just those who have not responded yet.

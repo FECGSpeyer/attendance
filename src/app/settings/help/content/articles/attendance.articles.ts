@@ -68,7 +68,7 @@ Beim Verschieben passiert außerdem:
     title: 'Erinnerung an Mitglieder senden (Ad-hoc-Erinnerung)',
     categoryId: 'attendance',
     keywords: ['erinnerung', 'reminder', 'ad-hoc', 'adhoc', 'benachrichtigung senden', 'email', 'push', 'neutral', 'ohne status', 'rückmeldung fehlt', 'einzelne person erinnern'],
-    body: `Zusätzlich zu den automatischen Terminerinnerungen kannst du jederzeit von Hand an einen Termin erinnern. Das dürfen Admins, Verantwortliche und Stimmführer-Helfer, und zwar nur für Termine ihrer eigenen Instanz. [[Helfer]] können nur eine einzelne Person erinnern (siehe unten).
+    body: `Zusätzlich zu den automatischen Terminerinnerungen kannst du jederzeit von Hand an einen Termin erinnern. Das dürfen Admins, Verantwortliche und Stimmführer-Helfer, und zwar nur für Termine ihrer eigenen Instanz. [[Helfer]] können nur eine einzelne Person erinnern (siehe unten). Andere Rollen, zum Beispiel [[Beobachter]], sehen die Erinnerung im Menü gar nicht.
 
 **An alle erinnern**
 Öffne den Termin, tippe auf das Menü (⋮) und dann auf "Erinnerung versenden". Betreff und Nachricht sind mit Termintyp, Datum und Uhrzeit vorausgefüllt und lassen sich frei anpassen. Sind noch Personen ohne Status ("Neutral") im Termin, kannst du mit **"Nur Personen ohne Status"** nur diejenigen erinnern, die sich noch nicht zurückgemeldet haben.

@@ -78,6 +78,13 @@ These fields only apply to the current [[Instance|instance]]. If the instance be
 
 You also define which details are asked for during registration (name, date of birth, photo, [[Group|group]], [[Additional field|additional fields]] …) and whether new registrations are approved automatically or wait for approval as [[Applicant|applicants]].`,
   },
+  'settings-group-synonyms': {
+    title: 'Generating synonyms for groups',
+    keywords: ['synonyms', 'synonym', 'ai', 'assign automatically', 'file names', 'assign sheet music', 'edit group', 'limit'],
+    body: `Under "Settings → Groups" open a [[Group|group]] and tap the generate button next to "Synonyms". Attendix then suggests other names (e.g. "Vl 1" for "Violin 1") so that uploaded sheet music is assigned to the right group by its file name. What is already there stays.
+
+Admins and responsibles of the [[Instance|instance]] can do this. To keep it fair there is a limit: at most 30 suggestions per hour and 200 per day per account, and 100 per hour per instance. If you reach the limit, try again a bit later.`,
+  },
   'settings-delete-account': {
     title: 'Deleting your account completely',
     keywords: ['delete account', 'remove account', 'delete data'],

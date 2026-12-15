@@ -6,7 +6,9 @@
       "changes": [
         "🔒 Erinnerungen versenden: Nur noch Admins, Verantwortliche und Stimmführer-Helfer (Helfer für eine einzelne Person) und nur für Termine der eigenen Instanz. Ausgetretene Personen bekommen keine Erinnerungen und Mitteilungen mehr, und die E-Mail zeigt den Text sicher an.",
         "🔒 Dateien per Telegram gehen nur noch an den eigenen verbundenen Chat, Hinweise auf neue Registrierungen nur zu echten neuen Anmeldungen.",
-        "🔧 Gemeinde App: Personen, Rückmeldungen und Werke werden bei großen Gruppen vollständig geladen."
+        "🔧 Gemeinde App: Personen, Rückmeldungen und Werke werden bei großen Gruppen vollständig geladen.",
+        "👁️ Beobachter sehen „Erinnerung senden“ nicht mehr im Termin, da sie keine Erinnerungen versenden dürfen.",
+        "🔒 Synonyme generieren: nur noch für Admins und Verantwortliche, mit einem Limit pro Stunde und Tag."
       ]
     },
     {

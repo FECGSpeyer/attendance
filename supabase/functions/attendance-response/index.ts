@@ -14,7 +14,7 @@ import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { formatDate, Lang, normalizeLang, t, tenantLanguage } from "../_shared/i18n.ts";
 import { sendPushToUser } from "../_shared/send-push.ts";
 import { logNotification } from "../_shared/log-notification.ts";
-import { dropArchived } from "../_shared/archived.ts";
+import { callerArchived, dropArchived } from "../_shared/archived.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -166,6 +166,8 @@ async function decide(admin: SupabaseClient, userId: string, body: Record<string
     .limit(1)
     .maybeSingle();
   if (!membership) return json({ error: "Forbidden" }, 403);
+  // An archived leader keeps the tenantUsers role, but may not decide.
+  if (await callerArchived(admin, Number(response.tenantId), userId)) return json({ error: "Forbidden" }, 403);
   if (response.state !== "pending") return json({ error: "alreadyDecided" }, 409);
 
   const deciderName = await playerName(admin, Number(response.tenantId), userId);

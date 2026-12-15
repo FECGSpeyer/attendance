@@ -157,7 +157,7 @@ function mapFields(fields: FieldSelection[], beamerActive: boolean, songFiles: M
     beamerAuto: f.needsBeamer === undefined,
     needsBeamer: beamerActive && needsBeamer(f),
     beamerFile: f.beamerFile ?? null,
-    songBeamerFile: f.songId ? songFiles.get(f.songId) ?? null : null,
+    songBeamerFile: f.songId ? songFiles.get(Number(f.songId)) ?? null : null,
   }));
 }
 
@@ -199,7 +199,7 @@ async function beamerFilesOf(songIds: number[], tenantIds: number[]): Promise<Ma
   for (const part of chunk(ids)) {
     const { data, error } = await supabase.from('songs').select('id, beamer_file').in('id', part).in('tenantId', tenantIds);
     if (error) { throw error; }
-    (data ?? []).forEach((s: any) => s.beamer_file && files.set(s.id, s.beamer_file));
+    (data ?? []).forEach((s: any) => s.beamer_file && files.set(Number(s.id), s.beamer_file));
   }
   return files;
 }
@@ -985,7 +985,7 @@ Deno.serve(async (req: Request) => {
   const songIds = new Set<number>();
   for (const row of attRows) {
     for (const plan of [row.plan, ...(row.extra_plans ?? [])] as Plan[]) {
-      (plan?.fields ?? []).forEach(f => f.songId && songIds.add(f.songId));
+      (plan?.fields ?? []).forEach(f => f.songId && songIds.add(Number(f.songId)));
     }
   }
   let songFiles: Map<number, BeamerFile>;

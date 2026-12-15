@@ -16,18 +16,20 @@
 //
 // Secrets: OPEN_AI_KEY_IMPORT (falls back to OPEN_AI_KEY, as part-suggest).
 //
-// Caller and limits (guard.ts): a signed-in user who edits groups (in the
-// given tenant when the app sends `tenantId`), at most 30 calls per hour and
-// 200 per day per account and 100 per hour per tenant. Needs
-// supabase/sql/edge_rate_limit.sql (edge_rate_take); without it every call is
-// refused.
+// Caller and limits (guard.ts): a signed-in, not archived Admin or
+// Verantwortlicher of the tenant (the one the app sends, else the account's
+// current one), at most 30 calls per hour and 200 per day per account and 100
+// per hour per tenant, counted only when all of them have room. Needs
+// supabase/sql/edge_rate_limit.sql (edge_rate_take_all); without it every
+// call is refused.
 //
-// Deploy: the live version comes from FECGSpeyer/attendix (the VPS deploy
-// script skips synonyms-gpt from this repo). This file is attendix master
-// plus the checks above; copy index.ts + guard.ts there and deploy from there.
+// Deploy: from this repo (VPS deploy script, source attendance). The
+// attendix deploy skips this folder; this file is attendix master plus the
+// checks above.
 import OpenAI from "npm:openai@4.104.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { allowedTenants, bearerToken, limitsFor, type Membership, requestTenant } from "./guard.ts";
+import { callerArchived } from "../_shared/archived.ts";
+import { bearerToken, callTenant, limitsFor, type Membership, rateArgs, requestTenant } from "./guard.ts";
 
 /// Text model: the newest GPT Luna (Leon, 06.11.2026).
 const MODEL = "gpt-6-luna";
@@ -99,6 +101,7 @@ Deno.serve(async (req: Request) => {
   const { data: auth, error: authError } = await supabase.auth.getUser(token);
   const userId = authError ? null : auth?.user?.id ?? null;
   if (!userId) return plain("Unauthorized", 401);
+  const currentTenant = auth?.user?.user_metadata?.currentTenantId;
 
   let group = "";
   let existing: string[] = [];
@@ -124,17 +127,14 @@ Deno.serve(async (req: Request) => {
       .eq("userId", userId)
       .range(0, 999);
     if (error) throw error;
-    if (!allowedTenants((memberships ?? []) as Membership[], tenantId).length) return plain("Forbidden", 403);
+    const tenant = callTenant((memberships ?? []) as Membership[], tenantId, currentTenant);
+    if (tenant === null) return plain("Forbidden", 403);
+    if (await callerArchived(supabase, tenant, userId)) return plain("Forbidden", 403);
 
-    for (const l of limitsFor(userId, tenantId)) {
-      const { data: ok, error: rateError } = await supabase.rpc("edge_rate_take", {
-        p_bucket: l.bucket,
-        p_limit: l.limit,
-        p_window_seconds: l.windowSeconds,
-      });
-      if (rateError) throw rateError;
-      if (ok !== true) return plain("Too Many Requests", 429);
-    }
+    // Every bucket is checked first; the call counts only when all have room.
+    const { data: ok, error: rateError } = await supabase.rpc("edge_rate_take_all", rateArgs(limitsFor(userId, tenant)));
+    if (rateError) throw rateError;
+    if (ok !== true) return plain("Too Many Requests", 429);
   } catch (e) {
     console.error("synonyms-gpt check failed", e);
     return plain("Synonyms failed", 500);

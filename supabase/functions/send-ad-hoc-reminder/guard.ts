@@ -13,6 +13,12 @@ export const MAX_TITLE = 500;
 export const MAX_MESSAGE = 4000;
 export const MAX_TARGETS = 5000;
 
+/// True when the request names a list of persons that is empty: nobody is
+/// reminded then (the apps send it when no selected person has an account).
+export function targetsNobody(req: Pick<ReminderRequest, 'playerAppId' | 'playerAppIds'>): boolean {
+  return !req.playerAppId && Array.isArray(req.playerAppIds) && req.playerAppIds.length === 0;
+}
+
 export interface ReminderRequest {
   attendanceId: number;
   tenantId: number;
@@ -55,15 +61,16 @@ export function parseRequest(body: unknown): Parsed {
   let playerAppId: string | null = null;
   if (b.playerAppId !== undefined && b.playerAppId !== null && b.playerAppId !== '') {
     if (typeof b.playerAppId !== 'string' || !APP_ID.test(b.playerAppId)) return { ok: false, error: 'invalid_player' };
-    playerAppId = b.playerAppId;
+    playerAppId = b.playerAppId.toLowerCase();
   }
   let playerAppIds: string[] | null = null;
   if (b.playerAppIds !== undefined && b.playerAppIds !== null) {
     if (!Array.isArray(b.playerAppIds) || b.playerAppIds.length > MAX_TARGETS) return { ok: false, error: 'invalid_players' };
-    // Persons without an account (null / '') are left out, as before.
+    // Persons without an account (null / '') are left out, as before. A list
+    // that ends up empty means nobody (never "everyone").
     const list = b.playerAppIds.filter((x) => x !== null && x !== undefined && x !== '');
     if (!list.every((x) => typeof x === 'string' && APP_ID.test(x))) return { ok: false, error: 'invalid_players' };
-    playerAppIds = list.length ? [...new Set(list as string[])] : null;
+    playerAppIds = [...new Set((list as string[]).map((x) => x.toLowerCase()))];
   }
   return { ok: true, req: { attendanceId, tenantId, title, message, playerAppId, playerAppIds } };
 }
@@ -90,6 +97,13 @@ export function reminderEmailHtml(body: string, attendanceId: number, tenantId: 
   const href = `https://attendix.de/open-attendance?id=${encodeURIComponent(String(attendanceId))}&tenantId=${encodeURIComponent(String(tenantId))}`;
   return `<p>${escapeHtml(body).replace(/\r?\n/g, '<br>')}</p>` +
     `<p><a href="${escapeHtml(href)}">${escapeHtml(linkLabel)}</a></p>`;
+}
+
+/// The Telegram message (parse_mode HTML): every text from the sender or the
+/// database escaped, so it cannot add formatting or links.
+export function reminderTelegramHtml(title: string, body: string, attendanceId: number, tenantId: number, linkLabel: string): string {
+  const href = `https://attendix.de/open-attendance?id=${encodeURIComponent(String(attendanceId))}&tenantId=${encodeURIComponent(String(tenantId))}`;
+  return `<b>${escapeHtml(title)}</b>\n\n${escapeHtml(body)}\n\n<a href="${escapeHtml(href)}">${escapeHtml(linkLabel)}</a>`;
 }
 
 /// Subject line: one line, no control characters.

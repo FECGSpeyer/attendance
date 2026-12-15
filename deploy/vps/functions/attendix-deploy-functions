@@ -10,6 +10,10 @@
 # anything changed. Never touches main/ (router with the PUBLIC_FUNCTIONS JWT
 # exception) and never deletes function folders that are not in the upload
 # (the Flutter repo deploys its own functions into the same folder).
+#
+# Each folder has one owner. A folder is replaced as a whole (rsync --delete),
+# so the Flutter repo must not upload the folders this repo owns: its copy of
+# _shared would delete the shared files the other functions import.
 set -euo pipefail
 umask 022
 
@@ -19,9 +23,9 @@ MAX_UPLOAD=${ATTENDIX_MAX_UPLOAD:-52428800}   # 50 MB
 
 source_repo="${1:-}"
 case "$source_repo" in
-  # synonyms-gpt: the Flutter repo's version is the live one.
-  attendance) skip=" main synonyms-gpt " ;;
-  attendix)   skip=" main " ;;
+  attendance) skip=" main " ;;
+  # Owned by FECGSpeyer/attendance (deployed from there).
+  attendix)   skip=" main _shared fecg-bridge synonyms-gpt quick-processor attendix-bot " ;;
   *) echo "Unbekannte Quelle '$source_repo' (erlaubt: attendance, attendix)" >&2; exit 2 ;;
 esac
 

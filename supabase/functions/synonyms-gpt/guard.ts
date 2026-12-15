@@ -4,13 +4,16 @@
 // Every call costs an OpenAI request, so before it:
 // - a signed-in user (JWT checked against the Auth server; the anon key has
 //   no user and is refused),
-// - who edits groups somewhere: role Admin (1), Helfer (4), Verantwortlicher
-//   (5) or Stimmführer-Helfer (9) – in the given tenant when the app sends
-//   tenantId (newer apps), in any of the user's tenants otherwise (the apps
-//   up to now send only the group),
-// - within the limits below (edge_rate_take, supabase/sql/edge_rate_limit.sql).
+// - who edits groups in the tenant: role Admin (1) or Verantwortlicher (5),
+//   as both apps show "Synonyme generieren". The tenant is the one the app
+//   sends (Ionic); without it (Flutter) the account's current tenant
+//   (user_metadata.currentTenantId) when the user edits groups there, else the
+//   lowest such tenant id – so every call counts against a tenant bucket,
+// - not archived in that tenant (index.ts),
+// - within all limits below at once (edge_rate_take_all,
+//   supabase/sql/edge_rate_limit.sql).
 
-export const EDIT_ROLES = [1, 4, 5, 9] as const;
+export const EDIT_ROLES = [1, 5] as const;
 
 export interface Membership {
   tenantId: number | string;
@@ -41,17 +44,34 @@ export function allowedTenants(memberships: Membership[], tenantId: number | nul
   return [...ids];
 }
 
-/// The limits one call counts against: per account (hour, day) and, when
-/// the app names its tenant, per tenant (hour).
-export function limitsFor(userId: string, tenantId: number | null): Limit[] {
-  const limits: Limit[] = [
+/// The tenant a call runs in: [requested] when the user edits groups there;
+/// without a request the current tenant from the account's metadata, else
+/// the lowest allowed id. null = not allowed anywhere (403).
+export function callTenant(memberships: Membership[], requested: number | null, current: unknown): number | null {
+  if (requested !== null) return allowedTenants(memberships, requested)[0] ?? null;
+  const allowed = allowedTenants(memberships, null).sort((a, b) => a - b);
+  const cur = requestTenant(current);
+  if (typeof cur === 'number' && allowed.includes(cur)) return cur;
+  return allowed[0] ?? null;
+}
+
+/// The limits one call counts against (all of them, edge_rate_take_all):
+/// per account (hour, day) and per tenant (hour).
+export function limitsFor(userId: string, tenantId: number): Limit[] {
+  return [
     { bucket: `synonyms:user:${userId}:h`, limit: USER_HOUR_LIMIT, windowSeconds: 3600 },
     { bucket: `synonyms:user:${userId}:d`, limit: USER_DAY_LIMIT, windowSeconds: 86400 },
+    { bucket: `synonyms:tenant:${tenantId}:h`, limit: TENANT_HOUR_LIMIT, windowSeconds: 3600 },
   ];
-  if (tenantId !== null) {
-    limits.push({ bucket: `synonyms:tenant:${tenantId}:h`, limit: TENANT_HOUR_LIMIT, windowSeconds: 3600 });
-  }
-  return limits;
+}
+
+/// Arguments of edge_rate_take_all for [limits].
+export function rateArgs(limits: Limit[]): { p_buckets: string[]; p_limits: number[]; p_window_seconds: number[] } {
+  return {
+    p_buckets: limits.map((l) => l.bucket),
+    p_limits: limits.map((l) => l.limit),
+    p_window_seconds: limits.map((l) => l.windowSeconds),
+  };
 }
 
 /// tenantId of the request: a positive integer, null when not sent, undefined when invalid.
@@ -62,7 +82,7 @@ export function requestTenant(raw: unknown): number | null | undefined {
 }
 
 /// The token of an `Authorization: Bearer <token>` header, or '' (same as
-/// _shared/caller.ts; kept here so the folder can be copied to attendix alone).
+/// _shared/caller.ts).
 export function bearerToken(header: (name: string) => string | null): string {
   const m = /^Bearer\s+(\S+)\s*$/i.exec(header('authorization') ?? '');
   return m ? m[1] : '';

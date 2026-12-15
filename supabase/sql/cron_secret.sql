@@ -26,7 +26,7 @@ do $$
 declare
   v_job record;
   v_new text;
-  v_count integer := 0;
+  v_count integer := 0;   -- jobs that send the header after this run
   v_fn text;
   -- Functions whose cron jobs send the header (add more here when another
   -- function starts to check it).
@@ -45,6 +45,7 @@ begin
     loop
       if v_job.command ilike '%x-cron-secret%' then
         raise notice 'job % (%) already sends x-cron-secret, unchanged', v_job.jobid, v_job.jobname;
+        v_count := v_count + 1;
         continue;
       end if;
 
@@ -65,8 +66,9 @@ begin
     end loop;
   end loop;
 
+  -- No job found: the merge would stop the reminders, so stop here.
   if v_count = 0 then
-    raise notice 'no job changed – check cron.job (query at the top)';
+    raise exception 'no cron job of % found – check cron.job (query at the top), nothing was changed', v_functions;
   end if;
 end $$;
 

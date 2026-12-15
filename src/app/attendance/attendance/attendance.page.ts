@@ -35,6 +35,7 @@ import { DutyAssignModalComponent, DutyCandidate } from 'src/app/duty/duty-assig
 import { dutyFill, dutyFillColor, dutyRequired, dutyStateAfterStatus, isCancelled, isDutyType, matchingUnavailability, occupiesDuty } from 'src/app/utilities/duty';
 import { translate } from '@jsverse/transloco';
 import { canArchiveAttendance } from 'src/app/utilities/archived';
+import { canSendReminder, canSendSingleReminder } from 'src/app/utilities/reminder-roles';
 
 import { AutoMessagePanelComponent } from '../auto-message-panel/auto-message-panel.component';
 @Component({
@@ -69,6 +70,10 @@ export class AttendancePage implements OnInit, OnDestroy {
   public isHelper = false;
   /** Beobachter never see the Ablaufplan. */
   public isViewer = false;
+  /** Same roles as the server (supabase/functions/send-ad-hoc-reminder/guard.ts). */
+  public canSendReminder = false;
+  /** Helfer may remind one person (action sheet of the person). */
+  public canSendSingleReminder = false;
   public canViewNotes = true;
   public canViewChecklist = true;
   public songs: Song[] = [];
@@ -424,6 +429,8 @@ export class AttendancePage implements OnInit, OnDestroy {
     // strictly better than the previous "everyone sees an empty list".
     this.isHelper = this.db.tenantUser().role === Role.HELPER;
     this.isViewer = this.db.tenantUser().role === Role.VIEWER;
+    this.canSendReminder = canSendReminder(this.db.tenantUser().role);
+    this.canSendSingleReminder = canSendSingleReminder(this.db.tenantUser().role);
     const isHelperRole =
       this.db.tenantUser().role === Role.HELPER ||
       this.db.tenantUser().role === Role.VOICE_LEADER_HELPER;
@@ -2005,13 +2012,15 @@ export class AttendancePage implements OnInit, OnDestroy {
       });
     }
 
-    buttons.push({
-      text: translate('attendance.sendReminderShort'),
-      icon: 'notifications-outline',
-      handler: async () => {
-        await this.sendAdHocReminder(player.person?.appId);
-      },
-    });
+    if (this.canSendSingleReminder) {
+      buttons.push({
+        text: translate('attendance.sendReminderShort'),
+        icon: 'notifications-outline',
+        handler: async () => {
+          await this.sendAdHocReminder(player.person?.appId);
+        },
+      });
+    }
 
     buttons.push({ text: translate('common.cancel'), role: 'cancel' });
 
