@@ -1694,6 +1694,10 @@ export type Database = {
         Args: { p_register_id: string }
         Returns: Json
       }
+      public_register_groups: {
+        Args: { p_register_id: string }
+        Returns: Json
+      }
       tenant_register_id: {
         Args: { p_tenant_id: number }
         Returns: string | null

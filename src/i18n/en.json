@@ -371,6 +371,7 @@
     "notes": "Notes (optional)",
     "finish": "Complete registration",
     "invalidLink": "Invalid sharing link.",
+    "linkCheckFailed": "The link could not be checked right now. Please try again.",
     "alreadyRegistered": "You are already registered in this instance.",
     "acceptTermsToast": "Please accept the terms of use and privacy policy.",
     "failed": "Registration failed: {error}",

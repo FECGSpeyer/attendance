@@ -3,17 +3,13 @@ import { Tenant } from './interfaces';
 /**
  * Registration link (`tenants.register_id`) and the columns of `tenants`.
  *
- * The database protects the registration link in stages:
  * - `public.tenant_register_id(p_tenant_id)` hands the link only to admins
- *   and Verantwortliche of the group (missing until the function is installed:
- *   then the column is read directly, as before).
- * - The registration policies on `player` and `tenantUsers` accept a sign-up
- *   by link only with the link in the request header `x-register-id`.
- * - Accounts may no longer read `tenants.register_id` itself; a
- *   `select('*')` on `tenants` (also embedded as `tenantId(*)`) would then
- *   fail as a whole, so every read uses {@link TENANT_COLUMNS}.
- *
- * Everything here works before and after these steps.
+ *   and Verantwortliche of the group; where the function is not available
+ *   the column is read directly.
+ * - A sign-up by link sends the link in the request header `x-register-id`
+ *   with its reads and writes on `player` and `tenantUsers`.
+ * - Reads of `tenants` use {@link TENANT_COLUMNS} instead of `*` (also
+ *   embedded as `tenantId(…)`), so they do not depend on `register_id`.
  */
 
 /** Fields of `Tenant` that are not columns read from `tenants`. */

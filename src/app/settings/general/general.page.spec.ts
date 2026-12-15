@@ -6,6 +6,7 @@ import { AlertController } from '@ionic/angular/lazy';
 import { GeneralPage } from './general.page';
 import { DbService } from 'src/app/services/db.service';
 import { createDbServiceMock } from '../../../testing/mocks/db-service.mock';
+import { Role } from 'src/app/utilities/constants';
 import { createAlertControllerMock } from '../../../testing/mocks/ionic.mock';
 
 describe('GeneralPage', () => {
@@ -89,6 +90,63 @@ describe('GeneralPage', () => {
       (dbServiceMock as any).getTenantRegisterId = vi.fn().mockResolvedValue(LINK);
       await component.loadRegisterId();
       component.longName = (JSON.parse((component as any).originalState)).longName;
+      expect(component.hasUnsavedChanges()).toBe(false);
+    });
+    it('leaves the registration settings untouched while registration stays off', async () => {
+      await load(null);
+      component.autoApproveRegistrations = true;
+      expect(update()).toEqual({});
+    });
+
+    it('does not read the link for other roles', async () => {
+      dbServiceMock.tenantUser.set({ ...dbServiceMock.tenantUser(), role: Role.VIEWER });
+      await load(LINK);
+      expect((dbServiceMock as any).getTenantRegisterId).not.toHaveBeenCalled();
+      expect(component.registerId).toBeNull();
+      expect(update()).toEqual({});
+    });
+
+    it('drops a link answer that arrives after a group switch', async () => {
+      let resolve!: (v: string) => void;
+      (dbServiceMock as any).getTenantRegisterId = vi.fn(() => new Promise<string>(r => { resolve = r; }));
+      const pending = component.loadRegisterId();
+      dbServiceMock.tenant.set({ ...dbServiceMock.tenant(), id: 999 });
+      resolve(LINK);
+      await pending;
+      expect(component.registerId).toBeNull();
+      expect(component.registerIdState).not.toBe('loaded');
+      expect(component.getRegisterLink()).toBe('');
+      expect(update()).toEqual({});
+    });
+
+    it('neither shows nor saves the link of the previous group after a switch', async () => {
+      await load(LINK);
+      dbServiceMock.tenant.set({ ...dbServiceMock.tenant(), id: 999 });
+      const writeText = vi.fn();
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      component.copyRegisterLink();
+      vi.unstubAllGlobals();
+      expect(writeText).not.toHaveBeenCalled();
+      expect(component.getRegisterLink()).toBe('');
+      component.registerAllowed = false;
+      expect(update()).toEqual({});
+    });
+
+    it('refills the form and reads the link again when the group changes', async () => {
+      const first = { ...dbServiceMock.tenant(), id: 1, longName: 'Erste Gruppe' };
+      dbServiceMock.tenant.set(first);
+      (dbServiceMock as any).getCurrentAttDate = vi.fn().mockReturnValue(new Date().toISOString());
+      (dbServiceMock as any).getTenantRegisterId = vi.fn().mockResolvedValue(LINK);
+      await component.ngOnInit();
+      expect(component.longName).toBe('Erste Gruppe');
+
+      const OTHER = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
+      (dbServiceMock as any).getTenantRegisterId = vi.fn().mockResolvedValue(OTHER);
+      dbServiceMock.tenant.set({ ...first, id: 2, longName: 'Zweite Gruppe' });
+      TestBed.tick();
+      await vi.waitFor(() => expect(component.registerId).toBe(OTHER));
+      expect(component.longName).toBe('Zweite Gruppe');
+      expect(component.getRegisterLink()).toBe(`https://attendix.de/register/${OTHER}`);
       expect(component.hasUnsavedChanges()).toBe(false);
     });
   });

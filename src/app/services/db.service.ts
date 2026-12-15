@@ -1041,7 +1041,7 @@ export class DbService {
         throw new Error(translate('db.createAccountFailed'));
       }
 
-      await this.addUserToTenant(data.user.id, role, email);
+      await this.addUserToTenant(data.user.id, role, email, tenantId, registerLink);
 
       return data.user.id;
     } catch (e: any) {
@@ -1793,7 +1793,7 @@ export class DbService {
         }
 
         if (!player.pending) {
-          await this.addPlayerToAttendancesByDate(updated as unknown as Player, tenantId);
+          await this.addRegisteredPlayerToAttendances(updated as unknown as Player, tenantId, registerLink);
         }
 
         return { userId: updated.id, created };
@@ -1848,7 +1848,7 @@ export class DbService {
     }
 
     if (!player.pending) {
-      await this.addPlayerToAttendancesByDate(data as unknown as Player, tenantId);
+      await this.addRegisteredPlayerToAttendances(data as unknown as Player, tenantId, registerLink);
     }
 
     return {
@@ -1857,62 +1857,88 @@ export class DbService {
     };
   }
 
-  async addPlayerToAttendancesByDate(player: Player, tenantId?: number) {
+  /**
+   * {@link addPlayerToAttendancesByDate} after `addPlayer`. For a sign-up by
+   * link the person is already stored: a failure here must not fail the
+   * registration, so it is only logged.
+   */
+  private async addRegisteredPlayerToAttendances(player: Player, tenantId: number | undefined, registerLink?: string): Promise<void> {
+    if (!registerLink) {
+      await this.addPlayerToAttendancesByDate(player, tenantId);
+      return;
+    }
+    try {
+      await this.addPlayerToAttendancesByDate(player, tenantId, registerLink);
+    } catch (error) {
+      console.warn('addPlayer: adding the registration to its attendances failed (non-blocking)', error);
+    }
+  }
+
+  /**
+   * `registerLink`: for a sign-up by link the extra fields of the group come
+   * from the link (`public_register_tenant`), since the new member may not
+   * read the group row itself.
+   */
+  async addPlayerToAttendancesByDate(player: Player, tenantId?: number, registerLink?: string) {
     const attData: Attendance[] = await this.getAttendancesByDate(player.joined, tenantId);
+    if (!attData?.length) {
+      return;
+    }
+
     let attendanceTypes: AttendanceType[] = this.attendanceTypes();
     let tenantAdditionalFields = this.tenant()?.additional_fields;
 
     if (tenantId) {
       attendanceTypes = await this.getAttendanceTypes(tenantId);
-      const tenantData = await this.tenantSvc.getTenantById(tenantId);
+      const tenantData = registerLink
+        ? await this.tenantSvc.getTenantByRegisterId(registerLink)
+        : await this.tenantSvc.getTenantById(tenantId);
       tenantAdditionalFields = tenantData?.additional_fields;
     }
 
-    if (attData?.length) {
-      // Get existing person_attendances to avoid duplicates
-      const existingPersonAttendances = tenantId
-        ? await this.getPersonAttendancesForTenant(player.id, tenantId)
-        : await this.getPersonAttendances(player.id, false);
-      const existingAttendanceIds = new Set(existingPersonAttendances.map(pa => pa.attendance_id));
+    // Get existing person_attendances to avoid duplicates
+    const existingPersonAttendances = tenantId
+      ? await this.getPersonAttendancesForTenant(player.id, tenantId)
+      : await this.getPersonAttendances(player.id, false);
+    const existingAttendanceIds = new Set(existingPersonAttendances.map(pa => pa.attendance_id));
 
-      const attToAdd: PersonAttendance[] = attData
-        .filter((att: Attendance) => {
-          // Skip if person already has an entry for this attendance
-          if (existingAttendanceIds.has(att.id)) {
-            return false;
-          }
+    const attToAdd: PersonAttendance[] = attData
+      .filter((att: Attendance) => {
+        // Skip if person already has an entry for this attendance
+        if (existingAttendanceIds.has(att.id)) {
+          return false;
+        }
 
-          const attType = attendanceTypes.find((type: AttendanceType) => type.id === att.type_id);
-          if (!attType) { return false; }
-          return attType.relevant_groups.length === 0 || attType.relevant_groups.includes(player.instrument);
-        })
-        .filter((att: Attendance) => {
-          const attType = attendanceTypes.find((type: AttendanceType) => type.id === att.type_id);
-          if (!attType) { return false; }
-          if (attType.additional_fields_filter?.key && attType.additional_fields_filter?.option != null && tenantAdditionalFields?.find(field => field.id === attType.additional_fields_filter.key)) {
-            const defaultValue = tenantAdditionalFields.find(field => field.id === attType.additional_fields_filter.key)?.defaultValue;
-            const additionalField = player.additional_fields[attType.additional_fields_filter.key] ?? defaultValue;
-            return additionalField === attType.additional_fields_filter.option;
-          }
+        const attType = attendanceTypes.find((type: AttendanceType) => type.id === att.type_id);
+        if (!attType) { return false; }
+        return attType.relevant_groups.length === 0 || attType.relevant_groups.includes(player.instrument);
+      })
+      .filter((att: Attendance) => {
+        const attType = attendanceTypes.find((type: AttendanceType) => type.id === att.type_id);
+        if (!attType) { return false; }
+        if (attType.additional_fields_filter?.key && attType.additional_fields_filter?.option != null && tenantAdditionalFields?.find(field => field.id === attType.additional_fields_filter.key)) {
+          const defaultValue = tenantAdditionalFields.find(field => field.id === attType.additional_fields_filter.key)?.defaultValue;
+          const additionalField = player.additional_fields?.[attType.additional_fields_filter.key] ?? defaultValue;
+          return additionalField === attType.additional_fields_filter.option;
+        }
 
-          return true;
-        })
-        .map((att: Attendance) => {
-          const type = attendanceTypes.find((type: AttendanceType) => type.id === att.type_id);
+        return true;
+      })
+      .map((att: Attendance) => {
+        const type = attendanceTypes.find((type: AttendanceType) => type.id === att.type_id);
 
-          return {
-            attendance_id: att.id,
-            person_id: player.id,
-            notes: '',
-            status: type.default_status,
-          };
-        });
+        return {
+          attendance_id: att.id,
+          person_id: player.id,
+          notes: '',
+          status: type.default_status,
+        };
+      });
 
-      if (attToAdd.length === 0) {
-        return;
-      }
-      await this.addPersonAttendances(attToAdd);
+    if (attToAdd.length === 0) {
+      return;
     }
+    await this.addPersonAttendances(attToAdd);
   }
 
   /**
@@ -2614,6 +2640,11 @@ export class DbService {
       .match({ id: player.id });
 
     await this.removePlayerFromUpcomingAttendances(player.id, left);
+  }
+
+  /** The groups a visitor can choose on the registration form of a link. */
+  async getRegisterGroups(registerId: string | null | undefined, tenantId: number): Promise<Group[]> {
+    return this.groupSvc.getRegisterGroups(registerId, tenantId);
   }
 
   async getGroups(tenantId?: number): Promise<Group[]> {
@@ -3964,7 +3995,7 @@ export class DbService {
 
   /** The registration link id of the current instance (admins and Verantwortliche only). */
   async getTenantRegisterId(): Promise<string | null> {
-    return this.tenantSvc.getRegisterId(this.tenant().id);
+    return this.tenantSvc.getRegisterId(this.tenant().id, this.tenantUser()?.role);
   }
 
   async loadShifts(): Promise<void> {

@@ -373,7 +373,9 @@ export class TenantService {
    * needs ({@link REGISTER_TENANT_COLUMNS}), and the link itself as
    * `register_id` (the visitor knows it; the sign-up sends it along).
    * Reads through `public.public_register_tenant`; without that function the
-   * same columns directly. Null for a malformed or unknown link.
+   * same columns directly. Null for a malformed or unknown link; throws when
+   * the link cannot be checked (e.g. offline), so that is not taken for an
+   * invalid link.
    */
   async getTenantByRegisterId(registerId: string): Promise<Tenant | null> {
     if (!isRegisterIdFormat(registerId)) {
@@ -386,12 +388,17 @@ export class TenantService {
     if (!error) {
       row = data;
     } else if (isMissingFunctionError(error)) {
-      const { data: direct } = await supabase
+      const { data: direct, error: directError } = await supabase
         .from('tenants')
         .select(REGISTER_TENANT_COLUMNS)
         .eq('register_id', id)
         .maybeSingle();
+      if (directError) {
+        throw directError;
+      }
       row = direct;
+    } else {
+      throw error;
     }
 
     if (!row || typeof row !== 'object' || !(row as Tenant).id) {
@@ -405,9 +412,13 @@ export class TenantService {
    * for every role except admins and Verantwortliche. Reads through
    * `public.tenant_register_id`; without that function the column directly
    * (as before). Throws when the link cannot be read, so callers never take
-   * a failed read for "registration off".
+   * a failed read for "registration off". `role`: the caller's role in that
+   * group; for every other role nothing is read (also not the column).
    */
-  async getRegisterId(tenantId: number): Promise<string | null> {
+  async getRegisterId(tenantId: number, role: Role | undefined): Promise<string | null> {
+    if (role !== Role.ADMIN && role !== Role.RESPONSIBLE) {
+      return null;
+    }
     const { data, error } = await supabase.rpc('tenant_register_id', { p_tenant_id: tenantId });
     if (!error) {
       return normalizeRegisterId(data);

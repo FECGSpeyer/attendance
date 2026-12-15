@@ -32,6 +32,7 @@ vi.mock('../base/supabase', () => {
 vi.mock('@jsverse/transloco', () => ({ translate: (key: string) => key }));
 
 import { TenantService } from './tenant.service';
+import { Role } from '../../utilities/constants';
 import { REGISTER_TENANT_COLUMNS, TENANT_COLUMNS } from '../../utilities/register-link';
 
 const LINK = '0b1f6a52-3c1d-4c0e-9a8e-2f7d5f0c1a2b';
@@ -49,32 +50,43 @@ describe('TenantService registration link', () => {
   describe('getRegisterId', () => {
     it('reads the link through tenant_register_id', async () => {
       state.rpc.set('tenant_register_id', { data: ` ${LINK} `, error: null });
-      expect(await svc.getRegisterId(7)).toBe(LINK);
+      expect(await svc.getRegisterId(7, Role.ADMIN)).toBe(LINK);
       expect(state.calls).toEqual([{ op: 'rpc.tenant_register_id', args: [{ p_tenant_id: 7 }] }]);
     });
 
     it('is null while registration is off or for other roles', async () => {
       state.rpc.set('tenant_register_id', { data: null, error: null });
-      expect(await svc.getRegisterId(7)).toBeNull();
+      expect(await svc.getRegisterId(7, Role.ADMIN)).toBeNull();
     });
 
     it('falls back to the column while the function is missing', async () => {
       state.rpc.set('tenant_register_id', { data: null, error: missing });
       state.rows = { data: { register_id: LINK }, error: null };
-      expect(await svc.getRegisterId(7)).toBe(LINK);
+      expect(await svc.getRegisterId(7, Role.ADMIN)).toBe(LINK);
       expect(state.calls.map(c => c.op)).toEqual(['rpc.tenant_register_id', 'tenants.select', 'tenants.eq']);
       expect(state.calls[1].args).toEqual(['register_id']);
     });
 
     it('throws on other errors instead of reporting "off"', async () => {
       state.rpc.set('tenant_register_id', { data: null, error: { code: '42501', message: 'denied' } });
-      await expect(svc.getRegisterId(7)).rejects.toMatchObject({ code: '42501' });
+      await expect(svc.getRegisterId(7, Role.ADMIN)).rejects.toMatchObject({ code: '42501' });
+    });
+
+    it('reads nothing for roles other than admins and Verantwortliche', async () => {
+      state.rpc.set('tenant_register_id', { data: null, error: missing });
+      state.rows = { data: { register_id: LINK }, error: null };
+      for (const role of [Role.PLAYER, Role.VIEWER, Role.HELPER, Role.APPLICANT, undefined]) {
+        expect(await svc.getRegisterId(7, role)).toBeNull();
+      }
+      expect(state.calls).toEqual([]);
+      state.rpc.set('tenant_register_id', { data: LINK, error: null });
+      expect(await svc.getRegisterId(7, Role.RESPONSIBLE)).toBe(LINK);
     });
 
     it('throws when the fallback fails', async () => {
       state.rpc.set('tenant_register_id', { data: null, error: { code: '42883' } });
       state.rows = { data: null, error: { code: '42501' } };
-      await expect(svc.getRegisterId(7)).rejects.toMatchObject({ code: '42501' });
+      await expect(svc.getRegisterId(7, Role.ADMIN)).rejects.toMatchObject({ code: '42501' });
     });
   });
 
@@ -95,6 +107,14 @@ describe('TenantService registration link', () => {
     it('is null for an unknown link', async () => {
       state.rpc.set('public_register_tenant', { data: null, error: null });
       expect(await svc.getTenantByRegisterId(LINK)).toBeNull();
+    });
+
+    it('throws instead of reporting an invalid link when the check fails', async () => {
+      state.rpc.set('public_register_tenant', { data: null, error: { message: 'Failed to fetch' } });
+      await expect(svc.getTenantByRegisterId(LINK)).rejects.toMatchObject({ message: 'Failed to fetch' });
+      state.rpc.set('public_register_tenant', { data: null, error: missing });
+      state.rows = { data: null, error: { message: 'Failed to fetch' } };
+      await expect(svc.getTenantByRegisterId(LINK)).rejects.toMatchObject({ message: 'Failed to fetch' });
     });
 
     it('falls back to the same columns while the function is missing', async () => {

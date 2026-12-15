@@ -126,6 +126,7 @@ export const createDbServiceMock = (options: DbServiceMockOptions = {}) => {
         getPlayersForAttendance: vi.fn().mockResolvedValue([]),
         getAttendances: vi.fn().mockResolvedValue([]),
         getGroups: vi.fn().mockResolvedValue(defaultGroups),
+        getRegisterGroups: vi.fn().mockResolvedValue(defaultGroups.filter(g => !g.maingroup)),
         getSongs: vi.fn().mockResolvedValue([]),
         getTeachers: vi.fn().mockResolvedValue([]),
         getHistory: vi.fn().mockResolvedValue([]),

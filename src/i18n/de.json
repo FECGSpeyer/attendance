@@ -371,6 +371,7 @@
     "notes": "Bemerkungen (optional)",
     "finish": "Registrierung abschließen",
     "invalidLink": "Ungültiger Freigabe-Link.",
+    "linkCheckFailed": "Der Link konnte gerade nicht geprüft werden. Bitte versuche es erneut.",
     "alreadyRegistered": "Sie sind bereits in dieser Instanz registriert.",
     "acceptTermsToast": "Bitte akzeptiere die Nutzungsbedingungen und Datenschutzerklärung.",
     "failed": "Fehler bei der Registrierung: {error}",

@@ -264,7 +264,7 @@ export class AuthService {
         throw new Error(translate('db.createAccountFailed'));
       }
 
-      await addUserToTenant(data.user.id, role, email, undefined, registerLink);
+      await addUserToTenant(data.user.id, role, email, tenantId, registerLink);
       return data.user.id;
     } catch (e: any) {
       throw new Error(e.message || translate('db.createAccountFailed'));

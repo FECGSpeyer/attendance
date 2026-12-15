@@ -1,6 +1,6 @@
 {
   "name": "attendix",
-  "version": "4.19.45",
+  "version": "4.19.46",
   "author": "Matthias Eckstaedt",
   "homepage": "https://attendix.de/",
   "engines": {
@@ -63,7 +63,7 @@
     "@rdlabo/ionic-theme-ios26": "^9.2.0",
     "@rdlabo/ionic-theme-ios27": "1.1.0",
     "@rdlabo/ionic-theme-utils": "^0.1.1",
-    "@supabase/supabase-js": "^2.55.0",
+    "@supabase/supabase-js": "^2.120.1",
     "@tiptap/core": "^3.31.3",
     "@tiptap/extension-bubble-menu": "^3.31.4",
     "@tiptap/extension-highlight": "^3.31.3",

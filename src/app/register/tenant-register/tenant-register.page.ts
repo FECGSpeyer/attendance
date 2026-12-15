@@ -60,7 +60,14 @@ export class TenantRegisterPage implements OnInit, OnDestroy {
 
     const pathParts = window.location.pathname.split('/');
     const registerId = pathParts[pathParts.length - 1];
-    this.tenantData = await this.db.getTenantByRegisterId(registerId);
+    try {
+      this.tenantData = await this.db.getTenantByRegisterId(registerId);
+    } catch (error) {
+      console.warn('Could not check the registration link:', error);
+      this.tenantData = null;
+      Utils.showToast(translate('tenantRegister.linkCheckFailed'), 'danger');
+      return;
+    }
     if (!this.tenantData) {
       Utils.showToast(translate('tenantRegister.invalidLink'));
       return;
@@ -92,7 +99,7 @@ export class TenantRegisterPage implements OnInit, OnDestroy {
       }
     }
 
-    this.groups = (await this.db.getGroups(this.tenantData.id)).filter(g => g.maingroup !== true);
+    this.groups = await this.db.getRegisterGroups(this.tenantData.register_id, this.tenantData.id);
     this.selectedGroupId = this.groups.length > 0 ? this.groups[0].id : null;
     if (this.groups.length === 0) {
       this.noGroupsAvailable = true;

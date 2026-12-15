@@ -5,6 +5,7 @@ import { supabase } from '../base/supabase';
 import { pickGroupFields, pickTeacherFields } from '../../utilities/db-helpers';
 import { TrackingEvent, TrackingService } from '../tracking/tracking.service';
 import { translate } from '@jsverse/transloco';
+import { isMissingFunctionError } from '../../utilities/register-link';
 
 @Injectable({
   providedIn: 'root'
@@ -25,6 +26,49 @@ export class GroupService {
       .order('name', { ascending: true });
 
     return data as any;
+  }
+
+  /**
+   * The groups a visitor can choose on the registration form of a link (no
+   * main groups, order as in {@link getGroups}), only `id` and `name`.
+   * Reads through `public.public_register_groups`, which resolves the group
+   * from the link; without that function the same columns directly. Empty
+   * (with a warning) when they cannot be read, never throws.
+   */
+  async getRegisterGroups(registerId: string | null | undefined, tenantId: number): Promise<Group[]> {
+    try {
+      let rows: unknown = null;
+      const id = typeof registerId === 'string' ? registerId.trim() : '';
+      const { data, error } = id
+        ? await supabase.rpc('public_register_groups', { p_register_id: id })
+        : { data: null, error: { code: 'PGRST202' } };
+      if (!error) {
+        rows = data;
+      } else if (isMissingFunctionError(error)) {
+        const { data: direct, error: directError } = await supabase
+          .from('instruments')
+          .select('id, name, maingroup')
+          .eq('tenantId', tenantId)
+          .order('category')
+          .order('sort_order', { ascending: true, nullsFirst: false })
+          .order('name', { ascending: true });
+        if (directError) {
+          throw directError;
+        }
+        rows = direct;
+      } else {
+        throw error;
+      }
+      if (!Array.isArray(rows)) {
+        return [];
+      }
+      return rows
+        .filter((g: any) => g && g.maingroup !== true && typeof g.id === 'number' && typeof g.name === 'string')
+        .map((g: any) => ({ id: g.id, name: g.name }) as Group);
+    } catch (error) {
+      console.warn('Could not load the groups of the registration link:', error);
+      return [];
+    }
   }
 
   getMainGroup(groups: Group[]): Group | undefined {

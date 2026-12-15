@@ -1,6 +1,16 @@
 {
   "versions": [
     {
+      "version": "4.19.46",
+      "date": "15.12.2026",
+      "changes": [
+        "🔧 Einstellungen › Allgemein: Nach dem Wechsel der Instanz werden die Einstellungen und der Registrierungslink der neuen Instanz geladen; gespeichert wird nur, was zur aktuellen Instanz gehört.",
+        "🔒 Einstellungen › Allgemein ist nur noch für Admins und Verantwortliche erreichbar.",
+        "🔧 Anmeldung per Link: Die Gruppenauswahl wird über den Link geladen, und das Eintragen in bestehende Termine bricht die Anmeldung nicht mehr ab.",
+        "🔧 Kann der Registrierungslink gerade nicht geprüft werden (z. B. ohne Internet), erscheint ein Hinweis zum erneuten Versuchen statt „ungültiger Link“."
+      ]
+    },
+    {
       "version": "4.19.45",
       "date": "15.12.2026",
       "changes": [

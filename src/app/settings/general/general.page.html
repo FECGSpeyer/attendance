@@ -173,7 +173,7 @@
           </ion-label>
         </ion-item>
       }
-      @if (registerId && registerAllowed) {
+      @if (registerAllowed && getRegisterLink()) {
         <ion-item (click)="copyRegisterLink()" button detail="false">
           <ion-label color="primary">{{ 'settings.copyLink' | transloco }}</ion-label>
         </ion-item>

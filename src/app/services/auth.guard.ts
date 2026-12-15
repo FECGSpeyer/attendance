@@ -37,6 +37,11 @@ export class AuthGuard {
       return this.db.canAccessFiles();
     }
 
+    // Allgemeine Einstellungen (incl. registration link): admins and Verantwortliche only.
+    if (state.url === '/tabs/settings/general' || state.url.startsWith('/tabs/settings/general?')) {
+      return role === Role.ADMIN || role === Role.RESPONSIBLE;
+    }
+
     if (state.url === '/tabs/parents') {
       return role === Role.PARENT;
     }

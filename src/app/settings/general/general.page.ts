@@ -1,4 +1,4 @@
-import { Component, HostListener, OnInit } from '@angular/core';
+import { Component, HostListener, OnInit, effect, untracked } from '@angular/core';
 import { AlertController, IonModal, NavController } from '@ionic/angular/lazy';
 import { format, parseISO } from 'date-fns';
 import dayjs from 'dayjs';
@@ -58,15 +58,14 @@ export class GeneralPage implements OnInit {
    */
   public registerId: string | null = null;
   public registerIdState: 'loading' | 'loaded' | 'failed' = 'loading';
+  /** The instance `registerId` belongs to (the page stays cached across a group switch). */
+  private registerIdTenantId: number | null = null;
+  /** Counts link reads, so a late answer for an earlier read is dropped. */
+  private registerIdLoadSeq = 0;
+  /** The instance the form was filled from. */
+  private loadedTenantId: number | null = null;
   public autoApproveRegistrations = false;
-  public registerFields: { key: string; label: string; disabled: boolean }[] = [
-    { key: 'picture', label: translate('settings.passPhoto'), disabled: false },
-    { key: 'firstName', label: translate('people.firstName'), disabled: true },
-    { key: 'lastName', label: translate('people.lastName'), disabled: true },
-    { key: 'group', label: translate('people.group'), disabled: true },
-    { key: 'birthDate', label: translate('people.birthday'), disabled: false },
-    { key: 'phone', label: translate('settings.mobile'), disabled: false },
-  ];
+  public registerFields: { key: string; label: string; disabled: boolean }[] = GeneralPage.baseRegisterFields();
   public selectedRegisterFields: string[] = ['firstName', 'lastName', 'birthDate', 'group'];
 
   // Shift worker config
@@ -106,10 +105,53 @@ export class GeneralPage implements OnInit {
     private alertController: AlertController,
     private navController: NavController,
   ) {
+    // Ionic keeps this page alive while the group is switched elsewhere:
+    // refill the form (and the link) for the new group.
+    effect(() => {
+      const tenantId = this.db.tenant()?.id;
+      untracked(() => {
+        if (this.loadedTenantId !== null && tenantId && tenantId !== this.loadedTenantId) {
+          void this.loadFromTenant();
+        }
+      });
+    });
+  }
 
+  private static baseRegisterFields(): { key: string; label: string; disabled: boolean }[] {
+    return [
+      { key: 'picture', label: translate('settings.passPhoto'), disabled: false },
+      { key: 'firstName', label: translate('people.firstName'), disabled: true },
+      { key: 'lastName', label: translate('people.lastName'), disabled: true },
+      { key: 'group', label: translate('people.group'), disabled: true },
+      { key: 'birthDate', label: translate('people.birthday'), disabled: false },
+      { key: 'phone', label: translate('settings.mobile'), disabled: false },
+    ];
   }
 
   async ngOnInit() {
+    await this.loadFromTenant();
+  }
+
+  async ionViewWillEnter() {
+    const tenantId = this.db.tenant()?.id;
+    if (this.loadedTenantId !== null && tenantId && tenantId !== this.loadedTenantId) {
+      await this.loadFromTenant();
+    }
+  }
+
+  /** Whether the current role may see and change the registration link. */
+  get canManageRegistration(): boolean {
+    const role = this.db.tenantUser()?.role;
+    return role === Role.ADMIN || role === Role.RESPONSIBLE;
+  }
+
+  /** Fills the form from the current instance and reads its registration link. */
+  private async loadFromTenant(): Promise<void> {
+    this.loadedTenantId = this.db.tenant()?.id ?? null;
+    this.registerId = null;
+    this.registerIdTenantId = null;
+    this.registerIdState = 'loading';
+    this.registerFields = GeneralPage.baseRegisterFields();
     this.shortName = this.db.tenant().shortName;
     this.longName = this.db.tenant().longName;
     this.maintainTeachers = this.db.tenant().maintainTeachers;
@@ -167,12 +209,27 @@ export class GeneralPage implements OnInit {
   /**
    * Reads the registration link of the instance. The switch follows it; a
    * failed read keeps the switch disabled so saving never turns the link off
-   * by mistake.
+   * by mistake. Only for admins and Verantwortliche; an answer that arrives
+   * after a group switch (or a newer read) is dropped.
    */
   async loadRegisterId(): Promise<void> {
+    const seq = ++this.registerIdLoadSeq;
+    const tenantId = this.db.tenant()?.id ?? null;
     this.registerIdState = 'loading';
+    this.registerId = null;
+    this.registerIdTenantId = null;
+    if (!this.canManageRegistration || tenantId === null) {
+      this.registerIdState = 'failed';
+      return;
+    }
+    const isCurrent = () => seq === this.registerIdLoadSeq && tenantId === (this.db.tenant()?.id ?? null);
     try {
-      this.registerId = await this.db.getTenantRegisterId();
+      const registerId = await this.db.getTenantRegisterId();
+      if (!isCurrent()) {
+        return;
+      }
+      this.registerId = registerId;
+      this.registerIdTenantId = tenantId;
       const allowed = Boolean(this.registerId);
       const pristine = !this.hasUnsavedChanges();
       this.registerAllowed = allowed;
@@ -185,19 +242,34 @@ export class GeneralPage implements OnInit {
         this.originalState = JSON.stringify(original);
       }
     } catch (error) {
+      if (!isCurrent()) {
+        return;
+      }
       console.warn('Could not load the registration link:', error);
       this.registerId = null;
       this.registerIdState = 'failed';
     }
   }
 
+  /** Whether the link shown and saved belongs to the current instance and was read successfully. */
+  private get registerIdIsCurrent(): boolean {
+    return this.registerIdState === 'loaded'
+      && this.registerIdTenantId !== null
+      && this.registerIdTenantId === (this.db.tenant()?.id ?? null);
+  }
+
   /**
    * The registration fields to write on save: `register_id` only when the
    * switch turns the link on (new id) or off (null), never otherwise, and
-   * nothing at all while the stored link is unknown.
+   * nothing at all while the stored link is unknown or belongs to another
+   * instance. While registration is off and stays off, the registration
+   * settings are left as stored.
    */
   private registrationUpdate(): Partial<Tenant> {
-    if (this.registerIdState !== 'loaded') {
+    if (!this.registerIdIsCurrent) {
+      return {};
+    }
+    if (!this.registerAllowed && !this.registerId) {
       return {};
     }
     const update: Partial<Tenant> = {
@@ -336,6 +408,12 @@ export class GeneralPage implements OnInit {
   }
 
   async saveGeneralSettings() {
+    if (this.loadedTenantId !== (this.db.tenant()?.id ?? null)) {
+      // The form shows another instance (group switched meanwhile): refill instead of saving.
+      Utils.showToast(translate('generalSettings.saveFailed'), 'danger');
+      await this.loadFromTenant();
+      return;
+    }
     if (!this.longName?.trim()) {
       Utils.showToast(translate('generalSettings.groupNameEmpty'), 'danger');
       return;
@@ -447,11 +525,18 @@ export class GeneralPage implements OnInit {
   }
 
   getRegisterLink(): string {
+    if (!this.registerIdIsCurrent || !this.registerId) {
+      return '';
+    }
     return `https://attendix.de/register/${this.registerId}`;
   }
 
   copyRegisterLink() {
-    navigator?.clipboard.writeText(this.getRegisterLink());
+    const link = this.getRegisterLink();
+    if (!link || !this.canManageRegistration) {
+      return;
+    }
+    navigator?.clipboard.writeText(link);
     Utils.showToast(translate('settings.linkCopied'), 'success');
   }
 

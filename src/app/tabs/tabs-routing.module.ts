@@ -133,6 +133,8 @@ const routes: Routes = [
       },
       {
         path: 'settings/general',
+        // The parent guard does not run again for in-app navigation between tabs.
+        canActivate: [AuthGuard],
         loadChildren: () => import('./../settings/general/general.module').then(m => m.GeneralPageModule)
       },
       {
