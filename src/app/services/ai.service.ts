@@ -14,6 +14,8 @@ export class AiService {
     const { data } = await this.db.getSupabase().functions.invoke('synonyms-gpt', {
       body: {
         group,
+        // synonyms-gpt checks the role in this tenant (older servers ignore it).
+        tenantId: this.db.tenant()?.id,
       },
       method: 'POST',
     });

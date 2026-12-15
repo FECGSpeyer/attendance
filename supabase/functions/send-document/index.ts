@@ -1,61 +1,44 @@
 // supabase/functions/send-document/index.ts
-// Deploy: supabase functions deploy send-document
-// Sends a document via Telegram, or just a link when sendAsUrl is set
-// (used for song files that are not PDFs).
+// Sends a document (or, with sendAsUrl, just the link; used for song files that are not PDFs) via
+// Telegram to the caller's own chat. Request: { url, chat_id, sendAsUrl? }.
 //
-// Rebuilt on 23.10.2026: the deployed source could not be downloaded from
-// Supabase Cloud anymore. Same request shape as before: { url, chat_id, sendAsUrl? }.
+// Rules in ../_shared/telegram-relay.ts: only a signed-in user, and only to the
+// chat linked to that account (notifications.telegram_chat_id).
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { handleRelay } from '../_shared/telegram-relay.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const TELEGRAM_TIMEOUT_MS = 20_000;
+const telegramToken = Deno.env.get('TELEGRAM_BOT_TOKEN') ?? '';
+const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json', ...corsHeaders },
-  });
-}
-
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
-  }
-
-  try {
-    const { url, chat_id, sendAsUrl } = await req.json();
-
-    if (!url || !chat_id) {
-      return json({ error: 'Missing required parameters: url and chat_id' }, 400);
-    }
-
-    const telegramToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
-    if (!telegramToken) {
-      return json({ error: 'TELEGRAM_BOT_TOKEN not configured' }, 500);
-    }
-
-    const method = sendAsUrl ? 'sendMessage' : 'sendDocument';
-    const payload = sendAsUrl
-      ? { chat_id, text: url }
-      : { chat_id, document: url };
-
-    const response = await fetch(`https://api.telegram.org/bot${telegramToken}/${method}`, {
+Deno.serve((req) => handleRelay(req, 'document', {
+  botConfigured: !!telegramToken,
+  async userIdForToken(token) {
+    // Verified by the Auth server: the anon key or an expired/forged JWT fails.
+    const { data, error } = await supabase.auth.getUser(token);
+    return error ? null : data.user?.id ?? null;
+  },
+  async ownChatId(userId) {
+    const { data, error } = await supabase
+      .from('notifications')
+      .select('telegram_chat_id')
+      .eq('id', userId)
+      .maybeSingle();
+    if (error) throw error;
+    return (data?.telegram_chat_id as string | null | undefined) || null;
+  },
+  async telegram(method, payload) {
+    const res = await fetch(`https://api.telegram.org/bot${telegramToken}/${method}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
     });
-
-    const result = await response.json();
-
-    if (!result.ok) {
-      console.error('Telegram API error:', result);
-      return json({ error: result.description || 'Failed to send document' }, 500);
-    }
-
-    return json({ success: true, message_id: result.result?.message_id });
-  } catch (error) {
-    console.error('Error in send-document:', error);
-    return json({ error: (error as Error).message }, 500);
-  }
-});
+    const result = await res.json().catch(() => null);
+    if (!result?.ok) console.error('[send-document] Telegram API error:', res.status, result?.description ?? '');
+    return { ok: !!result?.ok, messageId: result?.result?.message_id };
+  },
+  log: (message) => console.log(message),
+}));

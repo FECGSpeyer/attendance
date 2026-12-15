@@ -1,84 +1,44 @@
 // supabase/functions/send-photo/index.ts
-// Deploy: supabase functions deploy send-photo
-// Sends a photo via Telegram
+// Sends a photo (plans as image) via
+// Telegram to the caller's own chat. Request: { url, chat_id }.
+//
+// Rules in ../_shared/telegram-relay.ts: only a signed-in user, and only to the
+// chat linked to that account (notifications.telegram_chat_id).
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { handleRelay } from '../_shared/telegram-relay.ts';
 
-Deno.serve(async (req) => {
-  try {
-      if (req.method === 'OPTIONS') {
-    return new Response('ok', {
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type'
-      }
-    });
-  }
-    const { url, chat_id } = await req.json();
-
-    if (!url || !chat_id) {
-      return new Response(
-        JSON.stringify({ error: 'Missing required parameters: url and chat_id' }),
-        { status: 400, headers: { 'Content-Type': 'application/json',
-                'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' } }
-      );
-    }
-
-    const telegramToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
-    if (!telegramToken) {
-      return new Response(
-        JSON.stringify({ error: 'TELEGRAM_BOT_TOKEN not configured' }),
-        {
-            status: 500,
-            headers: {
-              'Content-Type': 'application/json',
-                      'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type'
-            }
-        }
-      );
-    }
-
-    // Send photo via Telegram API
-    const response = await fetch(
-      `https://api.telegram.org/bot${telegramToken}/sendPhoto`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json',
-                'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' },
-        body: JSON.stringify({
-          chat_id,
-          photo: url,
-        }),
-      }
-    );
-
-    const result = await response.json();
-
-    if (!result.ok) {
-      console.error('Telegram API error:', result);
-      return new Response(
-        JSON.stringify({ error: result.description || 'Failed to send photo' }),
-        { status: 500, headers: { 'Content-Type': 'application/json',
-                'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' } }
-      );
-    }
-
-    return new Response(
-      JSON.stringify({ success: true, message_id: result.result?.message_id }),
-      { headers: { 'Content-Type': 'application/json',
-      'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' } }
-    );
-
-  } catch (error) {
-    console.error('Error in send-photo:', error);
-    return new Response(
-      JSON.stringify({ error: (error as Error).message }),
-      { status: 500, headers: { 'Content-Type': 'application/json',
-              'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' } }
-    );
-  }
+const TELEGRAM_TIMEOUT_MS = 20_000;
+const telegramToken = Deno.env.get('TELEGRAM_BOT_TOKEN') ?? '';
+const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  auth: { persistSession: false, autoRefreshToken: false },
 });
+
+Deno.serve((req) => handleRelay(req, 'photo', {
+  botConfigured: !!telegramToken,
+  async userIdForToken(token) {
+    // Verified by the Auth server: the anon key or an expired/forged JWT fails.
+    const { data, error } = await supabase.auth.getUser(token);
+    return error ? null : data.user?.id ?? null;
+  },
+  async ownChatId(userId) {
+    const { data, error } = await supabase
+      .from('notifications')
+      .select('telegram_chat_id')
+      .eq('id', userId)
+      .maybeSingle();
+    if (error) throw error;
+    return (data?.telegram_chat_id as string | null | undefined) || null;
+  },
+  async telegram(method, payload) {
+    const res = await fetch(`https://api.telegram.org/bot${telegramToken}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
+    });
+    const result = await res.json().catch(() => null);
+    if (!result?.ok) console.error('[send-photo] Telegram API error:', res.status, result?.description ?? '');
+    return { ok: !!result?.ok, messageId: result?.result?.message_id };
+  },
+  log: (message) => console.log(message),
+}));

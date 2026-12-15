@@ -33,6 +33,7 @@ import { renderHtml, renderText, TiptapNode } from "../_shared/message-render.ts
 import { formatDate, Lang, t, tenantLanguage } from "../_shared/i18n.ts";
 import { sendPushToUser } from "../_shared/send-push.ts";
 import { logNotification } from "../_shared/log-notification.ts";
+import { callerArchived, dropArchived } from "../_shared/archived.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -554,7 +555,10 @@ async function sendSummaries(
     .eq("tenantId", tenant.id)
     .in("role", roles)
     .range(0, 4999);
-  const list = (users ?? []) as { userId: string; role: number }[];
+  // Archived leaders (player.left) get nothing.
+  const all = (users ?? []) as { userId: string; role: number }[];
+  const active = new Set(await dropArchived(admin, tenant.id, all.map((u) => u.userId)));
+  const list = all.filter((u) => active.has(u.userId));
   if (!list.length) return;
 
   // Group of each voice leader (their own player entry in this tenant).
@@ -617,6 +621,8 @@ async function preview(req: Request, admin: SupabaseClient, body: Record<string,
     .limit(1)
     .maybeSingle();
   if (!membership) return json({ error: "Forbidden" }, 403);
+  // An archived leader keeps the tenantUsers role, but may not preview.
+  if (await callerArchived(admin, tenantId, userData.user.id)) return json({ error: "Forbidden" }, 403);
 
   const input = (body.rule ?? {}) as Partial<Rule>;
   const rule: Rule = {

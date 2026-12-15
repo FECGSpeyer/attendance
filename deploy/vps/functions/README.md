@@ -8,8 +8,12 @@ es entgegen:
 
 - kopiert jeden Function-Ordner nach `volumes/functions/<name>/` (Dateien, die
   im Repo gelöscht wurden, verschwinden auch dort),
-- lässt `main/` (Router mit der `PUBLIC_FUNCTIONS`-Ausnahme) und aus diesem
-  Repo `synonyms-gpt` (die Fassung aus dem Flutter-Repo ist die gültige) in Ruhe,
+- lässt `main/` (Router mit der `PUBLIC_FUNCTIONS`-Ausnahme) in Ruhe,
+- nimmt aus dem Flutter-Repo (Quelle `attendix`) nicht `_shared`,
+  `fecg-bridge`, `synonyms-gpt`, `quick-processor` und `attendix-bot`: die
+  gehören diesem Repo. Ein Ordner wird immer als Ganzes ersetzt, ein
+  `_shared` aus dem Flutter-Repo würde sonst die gemeinsamen Dateien der
+  anderen Functions löschen,
 - löscht keine Function-Ordner, die nicht im Upload sind (Flutter-Functions),
 - startet `docker compose restart functions` nur, wenn sich etwas geändert hat,
   und prüft danach, dass der Container wieder läuft.
@@ -18,6 +22,15 @@ Neue Secrets für Functions kommen weiterhin von Hand in die `.env` des Stacks
 (danach `docker compose up -d --force-recreate functions`). Eine neue Function,
 die ohne JWT erreichbar sein muss, gehört zusätzlich in `PUBLIC_FUNCTIONS` in
 `volumes/functions/main/index.ts`.
+
+## Skript aktualisieren (nach jeder Änderung an `attendix-deploy-functions`)
+
+```bash
+cd /opt/stack/attendix/attendance && git fetch -q origin
+git show origin/main:deploy/vps/functions/attendix-deploy-functions > /tmp/attendix-deploy-functions   # oder origin/<branch>
+sudo install -o root -g root -m 755 /tmp/attendix-deploy-functions /usr/local/sbin/attendix-deploy-functions
+rm /tmp/attendix-deploy-functions
+```
 
 ## Einrichtung (einmalig, als root auf dem VPS)
 

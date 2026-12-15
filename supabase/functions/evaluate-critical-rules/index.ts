@@ -6,6 +6,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { sendPushToUser } from '../_shared/send-push.ts'
 import { logNotification } from '../_shared/log-notification.ts'
 import { normalizeLang, t } from '../_shared/i18n.ts'
+import { dropArchived } from '../_shared/archived.ts'
 
 // Enums matching the frontend
 enum AttendanceStatus {
@@ -423,7 +424,8 @@ async function sendCriticalNotifications(
       return;
     }
 
-    const authorizedUserIds = (tenantUsers || []).map(tu => tu.userId);
+    // Archived leaders (player.left) get nothing.
+    const authorizedUserIds = await dropArchived(supabase, tenantId, [...new Set((tenantUsers || []).map(tu => tu.userId))]);
     if (authorizedUserIds.length === 0) return;
 
     // Find users who have criticals notifications enabled

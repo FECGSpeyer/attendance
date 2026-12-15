@@ -18,9 +18,12 @@
 // Body (optional JSON):
 //   { "dryRun": true }   only report what would be deleted (default)
 //   { "dryRun": false }  actually delete (the cron job sends this)
-//   { "keep": 10 }       override KEEP_LATEST
+//   { "keep": 10 }       override KEEP_LATEST (only with the service role key;
+//                        the cron job and every other caller keep 10, so the
+//                        anon key cannot wipe the rollback bundles)
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { isServiceRole } from '../_shared/caller.ts'
 
 const BUCKET = 'ota-bundles';
 const FOLDER = 'bundles';
@@ -43,7 +46,8 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const dryRun = body?.dryRun !== false;
-    const keepLatest = Number.isInteger(body?.keep) && body.keep >= 1 ? body.keep : KEEP_LATEST;
+    const mayOverride = isServiceRole((name) => req.headers.get(name), supabaseServiceKey);
+    const keepLatest = mayOverride && Number.isInteger(body?.keep) && body.keep >= 1 ? body.keep : KEEP_LATEST;
 
     // 1. Manifest: without it we can't tell which bundle is live, so abort.
     const { data: manifestBlob, error: manifestErr } = await supabase.storage
