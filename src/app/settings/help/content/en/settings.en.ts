@@ -73,8 +73,8 @@ These fields only apply to the current [[Instance|instance]]. If the instance be
   },
   'settings-registration-link': {
     title: 'Sharing a registration link',
-    keywords: ['invitation link', 'sign-up link', 'enable self-registration', 'copy link'],
-    body: `Under "Settings → General" you enable "Allow registration" so new people can register themselves via a link. Attendix creates an individual link (attendix.de/register/…) that you can copy and share, e.g. via WhatsApp or email.
+    keywords: ['invitation link', 'sign-up link', 'enable self-registration', 'copy link', 'link not loading', 'registration link missing'],
+    body: `Under "Settings → General" you enable "Allow registration" so new people can register themselves via a link. Attendix creates an individual link (attendix.de/register/…) that you can copy and share, e.g. via WhatsApp or email. Only [[Administrator|administrators]] and [[Person in charge|persons in charge]] of the instance see the link. People who register via the link are only accepted with the valid link. If the link could not be loaded right now, the switch is locked and a notice appears: tap it to try again. Saving then leaves the registration unchanged.
 
 You also define which details are asked for during registration (name, date of birth, photo, [[Group|group]], [[Additional field|additional fields]] …) and whether new registrations are approved automatically or wait for approval as [[Applicant|applicants]].`,
   },

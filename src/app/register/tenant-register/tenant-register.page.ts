@@ -339,7 +339,9 @@ export class TenantRegisterPage implements OnInit, OnDestroy {
         joined: dayjs().startOf('day').utc(true).toISOString(),
         notes: this.notes ?? '',
         self_register: true
-      }, true, this.tenantData.auto_approve_registrations ? Role.PLAYER : Role.APPLICANT, this.tenantData.id, this.password, this.tenantData.longName);
+      }, true, this.tenantData.auto_approve_registrations ? Role.PLAYER : Role.APPLICANT, this.tenantData.id, this.password, this.tenantData.longName,
+        // The database accepts a sign-up by link only with the link in the header.
+        this.tenantData.register_id);
 
       // A brand-new account only needs email confirmation when it was created
       // with a password. OTP registration already verified the email and signed
@@ -348,7 +350,7 @@ export class TenantRegisterPage implements OnInit, OnDestroy {
 
       // Only upload if addPlayer didn't already handle it (i.e., if we have a File object and img wasn't a data URL)
       if (this.tenantData?.registration_fields?.includes('picture') && this.profileImgFile && !this.profilePicture.startsWith('data:image/')) {
-        const url: string = await this.db.updateImage(userId, this.profileImgFile, this.db.user?.id);
+        const url: string = await this.db.updateImage(userId, this.profileImgFile, this.db.user?.id, this.tenantData.register_id);
         this.profilePicture = url;
       }
     } catch (error) {

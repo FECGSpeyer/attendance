@@ -5,6 +5,9 @@ import { Utils } from '../../utilities/Utils';
 import { supabase } from '../base/supabase';
 import { pickTenantUserFields } from '../../utilities/db-helpers';
 import { translate } from '@jsverse/transloco';
+import {
+  isMissingFunctionError, isRegisterIdFormat, normalizeRegisterId, REGISTER_TENANT_COLUMNS, TENANT_COLUMNS, tenantEmbed,
+} from '../../utilities/register-link';
 
 @Injectable({
   providedIn: 'root'
@@ -16,7 +19,7 @@ export class TenantService {
   async getTenants(tenantUserIds: number[]): Promise<Tenant[]> {
     const { data, error } = await supabase
       .from('tenants')
-      .select('*')
+      .select<string, Tenant>(TENANT_COLUMNS)
       .in('id', tenantUserIds)
       .order('longName', { ascending: true });
 
@@ -30,7 +33,7 @@ export class TenantService {
   async getTenantById(id: number): Promise<Tenant> {
     const { data, error } = await supabase
       .from('tenants')
-      .select('*')
+      .select<string, Tenant>(TENANT_COLUMNS)
       .eq('id', id)
       .single();
 
@@ -47,7 +50,7 @@ export class TenantService {
       .from('tenants')
       .update(tenant as any)
       .match({ id: tenantId })
-      .select()
+      .select<string, Tenant>(TENANT_COLUMNS)
       .single();
 
     if (error) {
@@ -249,7 +252,7 @@ export class TenantService {
   async getOrganisationForTenant(tenantId: number): Promise<Organisation | null> {
     const { data, error } = await (supabase as any)
       .from('organisations')
-      .select('*, tenants:tenants(*)')
+      .select(`*, ${tenantEmbed('tenants:tenants')}`)
       .contains('tenantIds', [tenantId])
       .single();
 
@@ -333,7 +336,7 @@ export class TenantService {
     const { data, error } = await supabase
       .from('tenants')
       .insert(tenant as any)
-      .select()
+      .select<string, Tenant>(TENANT_COLUMNS)
       .single();
 
     if (error) {
@@ -358,20 +361,69 @@ export class TenantService {
   async getTenantBySongSharingId(songSharingId: string): Promise<Tenant | null> {
     const { data } = await supabase
       .from('tenants')
-      .select('*')
+      .select<string, Tenant>(TENANT_COLUMNS)
       .eq('song_sharing_id', songSharingId)
       .single();
 
     return data as unknown as Tenant;
   }
 
+  /**
+   * The group of a registration link, with the columns the registration page
+   * needs ({@link REGISTER_TENANT_COLUMNS}), and the link itself as
+   * `register_id` (the visitor knows it; the sign-up sends it along).
+   * Reads through `public.public_register_tenant`; without that function the
+   * same columns directly. Null for a malformed or unknown link.
+   */
   async getTenantByRegisterId(registerId: string): Promise<Tenant | null> {
-    const { data } = await supabase
-      .from('tenants')
-      .select('*')
-      .eq('register_id', registerId)
-      .single();
+    if (!isRegisterIdFormat(registerId)) {
+      return null;
+    }
+    const id = registerId.trim();
 
-    return data as unknown as Tenant;
+    let row: unknown = null;
+    const { data, error } = await supabase.rpc('public_register_tenant', { p_register_id: id });
+    if (!error) {
+      row = data;
+    } else if (isMissingFunctionError(error)) {
+      const { data: direct } = await supabase
+        .from('tenants')
+        .select(REGISTER_TENANT_COLUMNS)
+        .eq('register_id', id)
+        .maybeSingle();
+      row = direct;
+    }
+
+    if (!row || typeof row !== 'object' || !(row as Tenant).id) {
+      return null;
+    }
+    return { ...(row as Tenant), register_id: id };
+  }
+
+  /**
+   * The registration link id of a group; null while registration is off and
+   * for every role except admins and Verantwortliche. Reads through
+   * `public.tenant_register_id`; without that function the column directly
+   * (as before). Throws when the link cannot be read, so callers never take
+   * a failed read for "registration off".
+   */
+  async getRegisterId(tenantId: number): Promise<string | null> {
+    const { data, error } = await supabase.rpc('tenant_register_id', { p_tenant_id: tenantId });
+    if (!error) {
+      return normalizeRegisterId(data);
+    }
+    if (!isMissingFunctionError(error)) {
+      throw error;
+    }
+
+    const { data: row, error: rowError } = await supabase
+      .from('tenants')
+      .select('register_id')
+      .eq('id', tenantId)
+      .maybeSingle();
+    if (rowError) {
+      throw rowError;
+    }
+    return normalizeRegisterId((row as { register_id?: unknown } | null)?.register_id);
   }
 }

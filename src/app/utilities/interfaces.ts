@@ -55,7 +55,8 @@ export interface Tenant {
   additional_fields?: ExtraField[];
   perc?: string;
   percColor?: string;
-  register_id?: string;
+  /** Registration link id; not part of the loaded row (see TENANT_COLUMNS). */
+  register_id?: string | null;
   auto_approve_registrations?: boolean;
   registration_fields?: string[];
   favorite?: boolean;

@@ -4,7 +4,7 @@ import { format, parseISO } from 'date-fns';
 import dayjs from 'dayjs';
 import { DbService } from 'src/app/services/db.service';
 import { AttendanceStatus, DEFAULT_ABSENCE_REASONS, DEFAULT_LATE_REASONS, defaultShowAllAttendancesInfoText, Role } from 'src/app/utilities/constants';
-import { AttendanceType, CriticalRule, CriticalRuleOperator, CriticalRulePeriodType, CriticalRuleThresholdType } from 'src/app/utilities/interfaces';
+import { AttendanceType, CriticalRule, Tenant, CriticalRuleOperator, CriticalRulePeriodType, CriticalRuleThresholdType } from 'src/app/utilities/interfaces';
 import { Utils } from 'src/app/utilities/Utils';
 import { translate } from '@jsverse/transloco';
 
@@ -50,6 +50,14 @@ export class GeneralPage implements OnInit {
   public max: string = new Date().toISOString();
   public songSharingEnabled = false;
   public registerAllowed = false;
+  /**
+   * The registration link id as stored (read through
+   * `DbService.getTenantRegisterId`, not from the loaded tenant row).
+   * `registerIdState`: until it is 'loaded' the switch is disabled and saving
+   * leaves the link and its settings untouched.
+   */
+  public registerId: string | null = null;
+  public registerIdState: 'loading' | 'loaded' | 'failed' = 'loading';
   public autoApproveRegistrations = false;
   public registerFields: { key: string; label: string; disabled: boolean }[] = [
     { key: 'picture', label: translate('settings.passPhoto'), disabled: false },
@@ -117,7 +125,7 @@ export class GeneralPage implements OnInit {
     this.isSuperAdmin = this.db.tenantUser().role === Role.ADMIN;
     this.isGeneral = this.db.tenant().type === 'general';
     this.songSharingEnabled = !!this.db.tenant().song_sharing_id;
-    this.registerAllowed = !!this.db.tenant().register_id;
+    this.registerAllowed = false;
     this.autoApproveRegistrations = this.db.tenant().auto_approve_registrations || false;
     this.shiftExcusedAsPresent = this.db.tenant().shift_excused_as_present || false;
     this.showAllAttendances = this.db.tenant().show_all_attendances || false;
@@ -152,6 +160,56 @@ export class GeneralPage implements OnInit {
 
     // Store original state for change detection
     this.originalState = this.getCurrentStateJson();
+
+    await this.loadRegisterId();
+  }
+
+  /**
+   * Reads the registration link of the instance. The switch follows it; a
+   * failed read keeps the switch disabled so saving never turns the link off
+   * by mistake.
+   */
+  async loadRegisterId(): Promise<void> {
+    this.registerIdState = 'loading';
+    try {
+      this.registerId = await this.db.getTenantRegisterId();
+      const allowed = Boolean(this.registerId);
+      const pristine = !this.hasUnsavedChanges();
+      this.registerAllowed = allowed;
+      this.registerIdState = 'loaded';
+      if (pristine) {
+        this.markAsSaved();
+      } else {
+        const original = JSON.parse(this.originalState);
+        original.registerAllowed = allowed;
+        this.originalState = JSON.stringify(original);
+      }
+    } catch (error) {
+      console.warn('Could not load the registration link:', error);
+      this.registerId = null;
+      this.registerIdState = 'failed';
+    }
+  }
+
+  /**
+   * The registration fields to write on save: `register_id` only when the
+   * switch turns the link on (new id) or off (null), never otherwise, and
+   * nothing at all while the stored link is unknown.
+   */
+  private registrationUpdate(): Partial<Tenant> {
+    if (this.registerIdState !== 'loaded') {
+      return {};
+    }
+    const update: Partial<Tenant> = {
+      auto_approve_registrations: this.registerAllowed ? this.autoApproveRegistrations : false,
+      registration_fields: this.registerAllowed ? this.selectedRegisterFields : [],
+    };
+    if (this.registerAllowed && !this.registerId) {
+      update.register_id = crypto.randomUUID();
+    } else if (!this.registerAllowed && this.registerId) {
+      update.register_id = null;
+    }
+    return update;
   }
 
   /**
@@ -297,10 +355,7 @@ export class GeneralPage implements OnInit {
       return;
     }
 
-    let register_id = this.registerAllowed ? this.db.tenant().register_id : null;
-    if (this.registerAllowed && !this.db.tenant().register_id) {
-      register_id = crypto.randomUUID();
-    }
+    const registration = this.registrationUpdate();
 
     const loading = await Utils.getLoadingElement(999999, translate('generalSettings.saving'));
     await loading.present();
@@ -322,9 +377,7 @@ export class GeneralPage implements OnInit {
         maintainTeachers: this.maintainTeachers,
         showHolidays: this.showHolidays,
         song_sharing_id: song_sharing_id || null,
-        register_id: register_id || null,
-        auto_approve_registrations: this.registerAllowed ? this.autoApproveRegistrations : false,
-        registration_fields: this.registerAllowed ? this.selectedRegisterFields : [],
+        ...registration,
         critical_rules: this.criticalRules,
         shift_excused_as_present: this.shiftExcusedAsPresent,
         show_all_attendances: this.showAllAttendances,
@@ -336,6 +389,10 @@ export class GeneralPage implements OnInit {
         // Only sent when the tenant uses the Dienstplan at all.
         ...(this.hasDutyTypes ? { duty_view: this.dutyView } : {}),
       });
+
+      if ('register_id' in registration) {
+        this.registerId = registration.register_id ?? null;
+      }
 
       // Evaluate critical rules for all players after saving
       try {
@@ -390,7 +447,7 @@ export class GeneralPage implements OnInit {
   }
 
   getRegisterLink(): string {
-    return `https://attendix.de/register/${this.db.tenant().register_id}`;
+    return `https://attendix.de/register/${this.registerId}`;
   }
 
   copyRegisterLink() {

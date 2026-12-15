@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { withRegisterLink } from '../../utilities/register-link';
 import { supabase } from '../base/supabase';
 import { TenantUser } from '../../utilities/interfaces';
 import { Role, SupabaseTable } from '../../utilities/constants';
@@ -18,6 +19,7 @@ export class UserRegistrationService {
     tenantName: string,
     password?: string,
     self_register?: boolean,
+    registerLink?: string,
   ): Promise<string> {
     // Normalize email
     const normalizedEmail = email.toLowerCase().trim();
@@ -36,7 +38,7 @@ export class UserRegistrationService {
         return userId;
       }
 
-      await this.addUserToTenant(userId, role, normalizedEmail, tenantId);
+      await this.addUserToTenant(userId, role, normalizedEmail, tenantId, registerLink);
 
       if (!self_register) {
         const { data, error } = await supabase.functions.invoke('attendix-user', {
@@ -75,7 +77,7 @@ export class UserRegistrationService {
         throw new Error(translate('db.createAccountFailed'));
       }
 
-      await this.addUserToTenant(data.user.id, role, normalizedEmail, tenantId);
+      await this.addUserToTenant(data.user.id, role, normalizedEmail, tenantId, registerLink);
 
       return data.user.id;
     } catch (e: any) {
@@ -115,10 +117,14 @@ export class UserRegistrationService {
     }
   }
 
-  async addUserToTenant(userId: string, role: Role, email: string, tenantId: number): Promise<void> {
-    const { error } = await supabase
+  /**
+   * `registerLink`: the registration link of a sign-up by link. The database
+   * accepts such an insert only with the group's valid link in the header.
+   */
+  async addUserToTenant(userId: string, role: Role, email: string, tenantId: number, registerLink?: string): Promise<void> {
+    const { error } = await withRegisterLink(supabase
       .from('tenantUsers')
-      .insert({ userId, role, tenantId, email });
+      .insert({ userId, role, tenantId, email }), registerLink);
 
     if (error) {
       Utils.showToast(translate('svc.addUserToTenantFailed'), 'danger');

@@ -57,6 +57,7 @@ import { UserNotificationService } from './user-notification/user-notification.s
 import { PlayerAbsenceService } from './player-absence/player-absence.service';
 import { FilesService } from './files/files.service';
 import { translate } from '@jsverse/transloco';
+import { TENANT_COLUMNS, tenantEmbed, withRegisterLink } from '../utilities/register-link';
 
 @Injectable({
   providedIn: 'root'
@@ -609,7 +610,7 @@ export class DbService {
   async getTenants(): Promise<Tenant[]> {
     const { data, error } = await supabase
       .from('tenants')
-      .select('*')
+      .select<string, Tenant>(TENANT_COLUMNS)
       .in('id', this.tenantUsers().map(tu => tu.tenantId))
       .order('longName', { ascending: true });
 
@@ -958,6 +959,7 @@ export class DbService {
     password?: string,
     tenantName?: string,
     self_register?: boolean,
+    registerLink?: string,
   ): Promise<string> {
     this.checkDemoRestriction();
     const { userId, alreadyThere } = await this.getAppIdByEmail(email, tenantId || this.tenant().id, role) || {};
@@ -974,7 +976,7 @@ export class DbService {
 
         return userId;
       }
-      await this.addUserToTenant(userId, role, email, tenantId);
+      await this.addUserToTenant(userId, role, email, tenantId, registerLink);
       if (!self_register) {
         const { data, error } = await supabase.functions.invoke('attendix-user', {
           body: {
@@ -1002,7 +1004,7 @@ export class DbService {
       );
 
       if (data?.length && data[0].id) {
-        await this.addUserToTenant(data[0].id, role, email, tenantId);
+        await this.addUserToTenant(data[0].id, role, email, tenantId, registerLink);
         if (!self_register) {
           const { data: informData, error: informError } = await supabase.functions.invoke('attendix-user', {
             body: {
@@ -1055,8 +1057,9 @@ export class DbService {
     return this.userRegistrationSvc.informUserAboutReject(email, name, this.tenant().id);
   }
 
-  async addUserToTenant(userId: string, role: Role, email: string, tenantId?: number) {
-    return this.userRegistrationSvc.addUserToTenant(userId, role, email, tenantId ?? this.tenant().id);
+  /** `registerLink`: the registration link of a sign-up by link (sent as header). */
+  async addUserToTenant(userId: string, role: Role, email: string, tenantId?: number, registerLink?: string) {
+    return this.userRegistrationSvc.addUserToTenant(userId, role, email, tenantId ?? this.tenant().id, registerLink);
   }
 
   async updateTenantUser(updates: Partial<TenantUser>, userId: string): Promise<void> {
@@ -1723,6 +1726,8 @@ export class DbService {
     tenantId?: number,
     password?: string,
     tenantName?: string,
+    /** The registration link of a sign-up by link: sent as header with its inserts and updates. */
+    registerLink?: string,
   ): Promise<{ userId: number; created: boolean }> {
     this.checkDemoRestriction();
     let created = false;
@@ -1734,7 +1739,7 @@ export class DbService {
       try {
         const { user, new: isNew } = await this.register(player.email, password);
         created = isNew;
-        await this.addUserToTenant(user?.id, role, player.email, tenantId);
+        await this.addUserToTenant(user?.id, role, player.email, tenantId, registerLink);
         player.appId = user?.id;
       } catch (error) {
         throw new Error(translate('db.createAccountFailedWith', { error: error.message }));
@@ -1748,6 +1753,7 @@ export class DbService {
         password,
         tenantName,
         player.self_register,
+        registerLink,
       );
       player.appId = appId;
     }
@@ -1757,12 +1763,12 @@ export class DbService {
     // entry was cleaned up but the player row still exists with left != null.
     const effectiveTenantId = tenantId ?? this.tenant().id;
     if (player.appId) {
-      const { data: existing } = await supabase
+      const { data: existing } = await withRegisterLink(supabase
         .from('player')
         .select('id')
         .eq('appId', player.appId)
         .eq('tenantId', effectiveTenantId)
-        .limit(1)
+        .limit(1), registerLink)
         .maybeSingle();
 
       if (existing?.id) {
@@ -1774,11 +1780,11 @@ export class DbService {
         delete reactivateFields.id;
         reactivateFields.left = null;
 
-        const { data: updated, error: updateError } = await supabase
+        const { data: updated, error: updateError } = await withRegisterLink(supabase
           .from('player')
           .update(reactivateFields)
           .eq('id', existing.id)
-          .select()
+          .select(), registerLink)
           .single();
 
         if (updateError) {
@@ -1815,7 +1821,7 @@ export class DbService {
       player.img = '';
     }
 
-    const { data, error } = await supabase
+    const { data, error } = await withRegisterLink(supabase
       .from('player')
       .insert(pickPersonFields({
         ...player,
@@ -1823,7 +1829,7 @@ export class DbService {
         id: Utils.getId(),
         history: player.history as any
       }) as any)
-      .select()
+      .select(), registerLink)
       .single();
 
     if (error) {
@@ -1834,7 +1840,7 @@ export class DbService {
     // Upload image after player is created
     if (imageToUpload) {
       try {
-        const imageUrl = await this.imageSvc.updateImage(data.id, imageToUpload, player.appId, this.user?.id);
+        const imageUrl = await this.imageSvc.updateImage(data.id, imageToUpload, player.appId, this.user?.id, registerLink);
         data.img = imageUrl; // Update the returned data with the new image URL
       } catch (error) {
         console.error('Error uploading image:', error);
@@ -3151,9 +3157,9 @@ export class DbService {
     return this.imageSvc.removeImage(id, imgPath, newUser, appId, this.user?.id);
   }
 
-  async updateImage(id: number, image: File | Blob, appId: string) {
+  async updateImage(id: number, image: File | Blob, appId: string, registerLink?: string) {
     this.checkDemoRestriction();
-    return this.imageSvc.updateImage(id, image, appId, this.user?.id);
+    return this.imageSvc.updateImage(id, image, appId, this.user?.id, registerLink);
   }
 
   async updateAttImage(id: number, image: File) {
@@ -3371,7 +3377,7 @@ export class DbService {
     const { data, error } = await supabase
       .from('tenants')
       .insert(tenant as any)
-      .select()
+      .select<string, Tenant>(TENANT_COLUMNS)
       .single();
 
     if (error) {
@@ -3487,7 +3493,7 @@ export class DbService {
   async getLinkedTenants(): Promise<Tenant[]> {
     const { data: tenantGroupTenants, error: tenantGroupTenantsError } = await supabase
       .from('tenant_group_tenants')
-      .select('*, tenant:tenant_id(*)');
+      .select<string, any>(`*, ${tenantEmbed('tenant:tenant_id')}`);
 
     if (tenantGroupTenantsError) {
       Utils.showToast(translate('db.loadGroupMembersFailed'), 'danger');
@@ -3507,7 +3513,7 @@ export class DbService {
   async getTenantsFromUser(userId: string): Promise<Tenant[]> {
     const { data, error } = await supabase
       .from('tenantUsers')
-      .select('*, tenantId(*)')
+      .select<string, any>(`*, ${tenantEmbed('tenantId')}`)
       .eq('userId', userId);
 
     if (error) {
@@ -3954,6 +3960,11 @@ export class DbService {
 
   async getTenantByRegisterId(registerId: string): Promise<Tenant | null> {
     return this.tenantSvc.getTenantByRegisterId(registerId);
+  }
+
+  /** The registration link id of the current instance (admins and Verantwortliche only). */
+  async getTenantRegisterId(): Promise<string | null> {
+    return this.tenantSvc.getRegisterId(this.tenant().id);
   }
 
   async loadShifts(): Promise<void> {

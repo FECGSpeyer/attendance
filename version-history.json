@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "4.19.45",
+      "date": "15.12.2026",
+      "changes": [
+        "🔒 Registrierungslink: Nur Admins und Verantwortliche sehen den Link, und eine Anmeldung per Link schickt den Link zur Prüfung mit. Beim Speichern der Einstellungen wird der Link nur noch beim Ein- oder Ausschalten der Registrierung geändert.",
+        "🔧 Instanzen werden mit einer festen Auswahl an Feldern geladen."
+      ]
+    },
+    {
       "version": "4.19.44",
       "date": "15.12.2026",
       "changes": [

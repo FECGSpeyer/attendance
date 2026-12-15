@@ -2831,6 +2831,7 @@
     "registration": "Registro",
     "allowRegister": "Permitir registro",
     "noGroupsYet": "Aún no hay grupos. Crea al menos uno antes de activar el registro.",
+    "registerLinkLoadFailed": "No se pudo cargar el enlace de registro. Toca aquí para volver a intentarlo.",
     "autoApprove": "Aprobación automática",
     "registerFields": "Campos de registro",
     "registerFieldsHint": "Elige los campos que se muestran en el registro. Todos los elegidos son obligatorios.",

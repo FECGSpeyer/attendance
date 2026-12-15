@@ -2831,6 +2831,7 @@
     "registration": "Registrierung",
     "allowRegister": "Registrierung erlauben",
     "noGroupsYet": "Es sind noch keine Gruppen vorhanden. Bitte lege zuerst mindestens eine Gruppe an, bevor du die Registrierung aktivierst.",
+    "registerLinkLoadFailed": "Der Registrierungslink konnte nicht geladen werden. Tippe hier, um es erneut zu versuchen.",
     "autoApprove": "Auto-Genehmigung",
     "registerFields": "Registrierungsfelder",
     "registerFieldsHint": "Wähle die Felder aus, die bei der Registrierung angezeigt werden sollen. Alle ausgewählten Felder sind Pflichtfelder.",

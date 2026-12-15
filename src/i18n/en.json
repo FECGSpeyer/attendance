@@ -2831,6 +2831,7 @@
     "registration": "Registration",
     "allowRegister": "Allow registration",
     "noGroupsYet": "There are no groups yet. Please create at least one group before enabling registration.",
+    "registerLinkLoadFailed": "The registration link could not be loaded. Tap here to try again.",
     "autoApprove": "Auto-approval",
     "registerFields": "Registration fields",
     "registerFieldsHint": "Choose the fields shown during registration. All selected fields are required.",

@@ -154,8 +154,17 @@
       <ion-item>
         <ion-toggle
           [helperText]="'generalSettings.registerHelper' | transloco"
+          [disabled]="registerIdState !== 'loaded'"
         [(ngModel)]="registerAllowed">{{ 'generalSettings.allowRegister' | transloco }}</ion-toggle>
       </ion-item>
+      @if (registerIdState === 'failed') {
+        <ion-item lines="none" color="warning" button detail="false" (click)="loadRegisterId()">
+          <ion-icon slot="start" name="warning-outline"></ion-icon>
+          <ion-label class="ion-text-wrap">
+            {{ 'generalSettings.registerLinkLoadFailed' | transloco }}
+          </ion-label>
+        </ion-item>
+      }
       @if (registerAllowed && noSelectableGroups) {
         <ion-item lines="none" color="warning">
           <ion-icon slot="start" name="warning-outline"></ion-icon>
@@ -164,7 +173,7 @@
           </ion-label>
         </ion-item>
       }
-      @if (db.tenant().register_id && registerAllowed) {
+      @if (registerId && registerAllowed) {
         <ion-item (click)="copyRegisterLink()" button detail="false">
           <ion-label color="primary">{{ 'settings.copyLink' | transloco }}</ion-label>
         </ion-item>

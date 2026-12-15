@@ -1,4 +1,6 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { TenantService } from '../tenant/tenant.service';
+import { TENANT_COLUMNS } from '../../utilities/register-link';
 import { supabase } from '../base/supabase';
 import { Tenant } from '../../utilities/interfaces';
 import { Role, SUPER_DEVELOPER_EMAIL } from '../../utilities/constants';
@@ -9,6 +11,7 @@ import { translate } from '@jsverse/transloco';
   providedIn: 'root'
 })
 export class InstanceService {
+  private readonly tenantSvc = inject(TenantService);
 
   async deleteInstance(tenantId: number): Promise<void> {
     const { error } = await supabase
@@ -28,7 +31,7 @@ export class InstanceService {
     const { data, error } = await supabase
       .from('tenants')
       .insert(tenant as any)
-      .select()
+      .select<string, Tenant>(TENANT_COLUMNS)
       .single();
 
     if (error) {
@@ -69,7 +72,7 @@ export class InstanceService {
   async getTenantBySongSharingId(sharingId: string): Promise<Tenant | null> {
     const { data, error } = await supabase
       .from('tenants')
-      .select('*')
+      .select<string, Tenant>(TENANT_COLUMNS)
       .eq('song_sharing_id', sharingId)
       .single();
 
@@ -84,21 +87,8 @@ export class InstanceService {
     return data as unknown as Tenant;
   }
 
+  /** The group of a registration link (see `TenantService.getTenantByRegisterId`). */
   async getTenantByRegisterId(registerId: string): Promise<Tenant | null> {
-    const { data, error } = await supabase
-      .from('tenants')
-      .select('*')
-      .eq('register_id', registerId)
-      .single();
-
-    if (error) {
-      if (error.code === 'PGRST116') {
-        return null;
-      }
-      Utils.showToast(translate('svc.loadTenantFailed2'), 'danger');
-      throw error;
-    }
-
-    return data as unknown as Tenant;
+    return this.tenantSvc.getTenantByRegisterId(registerId);
   }
 }
