@@ -14,6 +14,7 @@ import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { formatDate, Lang, normalizeLang, t, tenantLanguage } from "../_shared/i18n.ts";
 import { sendPushToUser } from "../_shared/send-push.ts";
 import { logNotification } from "../_shared/log-notification.ts";
+import { dropArchived } from "../_shared/archived.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -222,7 +223,8 @@ async function notifyManagers(
     .eq("tenantId", tenantId)
     .in("role", [1, 5])
     .range(0, 4999);
-  const ids = Array.from(new Set((users ?? []).map((u: { userId: string }) => u.userId)));
+  // Archived leaders (player.left) get nothing.
+  const ids = await dropArchived(admin, tenantId, Array.from(new Set((users ?? []).map((u: { userId: string }) => u.userId))));
   if (!ids.length) return;
   const { data: configs } = await admin
     .from("notifications")

@@ -24,6 +24,7 @@ import {
   LivePlanState,
 } from '../_shared/live-plan-state.ts'
 import { intlLocale, Lang, t, userLanguages } from '../_shared/i18n.ts'
+import { dropArchived } from '../_shared/archived.ts'
 
 const DEFAULT_TIMEZONE = 'Europe/Berlin';
 const LOOKBACK_DAYS = 14;
@@ -221,6 +222,8 @@ async function recipients(supabase: SupabaseClient, plan: LivePlan, orgTenants: 
     allowed = (users ?? []).filter((u: any) =>
       !NO_PLAN_ROLES.includes(u.role) && (LEADER_ROLES.includes(u.role) || att.share_plan),
     ).map((u: any) => u.userId as string);
+    // Archived people (player.left) don't get it.
+    allowed = await dropArchived(supabase, att.tenantId, [...new Set(allowed)]);
 
     // Members who excused themselves don't get it.
     const { data: excused } = await supabase
@@ -236,10 +239,14 @@ async function recipients(supabase: SupabaseClient, plan: LivePlan, orgTenants: 
   if (tenantIds.length) {
     const { data: leaders } = await supabase
       .from('tenantUsers')
-      .select('userId')
+      .select('userId, tenantId')
       .in('tenantId', tenantIds)
       .in('role', LEADER_ROLES);
-    allowed.push(...(leaders ?? []).map((u: any) => u.userId as string));
+    // Per choir: a leader archived there (player.left) doesn't get it through that choir.
+    for (const tenantId of tenantIds) {
+      const ids = (leaders ?? []).filter((u: any) => Number(u.tenantId) === Number(tenantId)).map((u: any) => u.userId as string);
+      if (ids.length) allowed.push(...await dropArchived(supabase, tenantId, [...new Set(ids)]));
+    }
   }
   if (!allowed.length) return [];
 

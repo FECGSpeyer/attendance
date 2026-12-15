@@ -18,6 +18,7 @@ import {
   PlanOpInvalid,
   withUids,
 } from '../_shared/plan-edit.ts';
+import { allPages, chunk } from '../_shared/paging.ts';
 
 // Bridge for the Gemeinde App (FECG Speyer, FECG Schwegenheim). Auth: header x-gemeinde-app-key,
 // of which tenant_groups stores only the SHA-256.
@@ -187,6 +188,33 @@ async function orgForKey(req: Request): Promise<Org | null> {
     .eq('fecg_link_enabled', true)
     .maybeSingle();
   return (data as Org | null) ?? null;
+}
+
+/// SongBeamer files of the Werke [songIds], only Werke of the org's tenants
+/// (a plan could name the id of a Werk of another group).
+async function beamerFilesOf(songIds: number[], tenantIds: number[]): Promise<Map<number, BeamerFile>> {
+  const files = new Map<number, BeamerFile>();
+  const ids = [...new Set(songIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
+  if (!ids.length || !tenantIds.length) { return files; }
+  for (const part of chunk(ids)) {
+    const { data, error } = await supabase.from('songs').select('id, beamer_file').in('id', part).in('tenantId', tenantIds);
+    if (error) { throw error; }
+    (data ?? []).forEach((s: any) => s.beamer_file && files.set(s.id, s.beamer_file));
+  }
+  return files;
+}
+
+/// Group names by id, only groups of [tenantIds].
+async function groupNamesOf(groupIds: number[], tenantIds: number[]): Promise<Map<number, string>> {
+  const names = new Map<number, string>();
+  const ids = [...new Set(groupIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
+  if (!ids.length || !tenantIds.length) { return names; }
+  for (const part of chunk(ids)) {
+    const { data, error } = await supabase.from('instruments').select('id, name').in('id', part).in('tenantId', tenantIds);
+    if (error) { throw error; }
+    (data ?? []).forEach((g: any) => names.set(g.id, g.name));
+  }
+  return names;
 }
 
 async function orgTenantIds(orgId: number): Promise<number[]> {
@@ -362,12 +390,8 @@ async function casPlan(org: Org, ref: PlanRef, next: Plan | null): Promise<boole
 
 /** One plan in the shape of the GET answer (fields with uid, kind, Beamer state). */
 async function planOut(org: Org, uid: string, plan: Plan): Promise<Record<string, unknown>> {
-  const songIds = [...new Set((plan.fields ?? []).map(f => f.songId).filter((id): id is number => !!id))];
-  const songFiles = new Map<number, BeamerFile>();
-  if (songIds.length) {
-    const { data: songs } = await supabase.from('songs').select('id, beamer_file').in('id', songIds);
-    (songs ?? []).forEach((s: any) => s.beamer_file && songFiles.set(s.id, s.beamer_file));
-  }
+  const songIds = (plan.fields ?? []).map(f => Number(f.songId)).filter((id) => id > 0);
+  const songFiles = await beamerFilesOf(songIds, await orgTenantIds(org.id));
   return {
     uid,
     title: plan.title ?? null,
@@ -595,25 +619,24 @@ async function handleLiveSkip(org: Org, body: Record<string, unknown>): Promise<
 async function handlePersons(org: Org): Promise<Response> {
   const tenantIds = await orgTenantIds(org.id);
   if (!tenantIds.length) { return json({ persons: [] }); }
-  const { data, error } = await supabase
-    .from('player')
-    .select('id, tenantId, firstName, lastName, email, appId, instrument, pending, left')
-    .in('tenantId', tenantIds)
-    .is('left', null)
-    .limit(5000);
-  if (error) {
+  let data: any[];
+  let groupNames: Map<number, string>;
+  try {
+    // Page by page (PostgREST returns at most 1000 rows per request).
+    data = await allPages<any>((from, to) => supabase
+      .from('player')
+      .select('id, tenantId, firstName, lastName, email, appId, instrument, pending, left')
+      .in('tenantId', tenantIds)
+      .is('left', null)
+      .order('id')
+      .range(from, to));
+    // Group names for the admin list ("Klarinette").
+    groupNames = await groupNamesOf(data.filter(p => !p.pending).map(p => Number(p.instrument)), tenantIds);
+  } catch (error) {
     console.error('fecg-bridge persons failed', error);
     return json({ error: 'load_failed' }, 500);
   }
-  const rows = ((data ?? []) as any[]).filter(p => !p.pending);
-
-  // Group names for the admin list ("Klarinette").
-  const groupIds = [...new Set(rows.map(p => p.instrument).filter((x: unknown) => x != null))];
-  const groupNames = new Map<number, string>();
-  if (groupIds.length) {
-    const { data: groups } = await supabase.from('instruments').select('id, name').in('id', groupIds);
-    (groups ?? []).forEach((g: any) => groupNames.set(g.id, g.name));
-  }
+  const rows = data.filter(p => !p.pending);
 
   // Account email and Microsoft oid (Teams sign-in) for the automatic link.
   // One page of 1000 accounts per call instead of one call per account (the per-account
@@ -717,18 +740,25 @@ async function handleCreatePerson(org: Org, body: Record<string, unknown>): Prom
   }
 
   // Already there (active): same account or same email in this tenant.
-  const { data: active } = await supabase
-    .from('player')
-    .select('id, tenantId, firstName, lastName, email, appId, instrument, left')
-    .eq('tenantId', tenantId)
-    .is('left', null)
-    .limit(5000);
-  const twin = ((active ?? []) as any[]).find(p =>
+  let active: any[];
+  try {
+    active = await allPages<any>((from, to) => supabase
+      .from('player')
+      .select('id, tenantId, firstName, lastName, email, appId, instrument, left')
+      .eq('tenantId', tenantId)
+      .is('left', null)
+      .order('id')
+      .range(from, to));
+  } catch (error) {
+    console.error('fecg-bridge create_person lookup failed', error);
+    return json({ error: 'load_failed' }, 500);
+  }
+  const twin = active.find(p =>
     (appId && p.appId === appId) || (email && String(p.email ?? '').trim().toLowerCase() === email));
   if (twin) {
     let twinGroup: string | null = null;
     if (twin.instrument != null) {
-      const { data: g } = await supabase.from('instruments').select('name').eq('id', twin.instrument).maybeSingle();
+      const { data: g } = await supabase.from('instruments').select('name').eq('id', twin.instrument).eq('tenantId', tenantId).maybeSingle();
       twinGroup = (g as any)?.name ?? null;
     }
     return json(personOut(twin, twinGroup, true));
@@ -814,12 +844,15 @@ async function handleAttendance(org: Org, body: Record<string, unknown>): Promis
   const loaded = await loadAttendance(org, Number(body.attendanceId));
   if (!loaded) { return json({ error: 'not_found' }, 404); }
   const { a, date, deadline, rules } = loaded;
-  const { data: rows, error } = await supabase
-    .from('person_attendances')
-    .select('person_id, status, notes')
-    .eq('attendance_id', a.id)
-    .limit(5000);
-  if (error) {
+  let rows: any[];
+  try {
+    rows = await allPages<any>((from, to) => supabase
+      .from('person_attendances')
+      .select('person_id, status, notes')
+      .eq('attendance_id', a.id)
+      .order('id')
+      .range(from, to));
+  } catch (error) {
     console.error('fecg-bridge attendance failed', error);
     return json({ error: 'load_failed' }, 500);
   }
@@ -955,10 +988,12 @@ Deno.serve(async (req: Request) => {
       (plan?.fields ?? []).forEach(f => f.songId && songIds.add(f.songId));
     }
   }
-  const songFiles = new Map<number, BeamerFile>();
-  if (songIds.size) {
-    const { data: songs } = await supabase.from('songs').select('id, beamer_file').in('id', [...songIds]);
-    (songs ?? []).forEach((s: any) => s.beamer_file && songFiles.set(s.id, s.beamer_file));
+  let songFiles: Map<number, BeamerFile>;
+  try {
+    songFiles = await beamerFilesOf([...songIds], tenantIds);
+  } catch (error) {
+    console.error('fecg-bridge songs failed', error);
+    return json({ error: 'load_failed' }, 500);
   }
 
   const beamerActive = !!org.beamer_files_enabled;

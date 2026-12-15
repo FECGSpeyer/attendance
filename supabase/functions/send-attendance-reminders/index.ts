@@ -1,8 +1,14 @@
 // supabase/functions/send-attendance-reminders/index.ts
 // Deploy: supabase functions deploy send-attendance-reminders
 // Cron-Trigger in Supabase Dashboard: */5 * * * * (every 5 minutes)
+//
+// Caller: only the pg_cron job with the header x-cron-secret (Function secret
+// CRON_SECRET = vault secret `cron_secret`, see supabase/sql/cron_secret.sql),
+// or the service role key. The anon key is refused: a reminder goes out for
+// every call inside its 5-minute window, so repeated calls would send it again.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { checkCronCaller } from '../_shared/caller.ts'
 import { sendPushToUser } from '../_shared/send-push.ts'
 import { logNotification } from '../_shared/log-notification.ts'
 import { formatDate, Lang, normalizeLang, t } from '../_shared/i18n.ts'
@@ -145,9 +151,13 @@ function getMatchingReminder(minutesUntilStart: number, reminderHours: number[])
 
 Deno.serve(async (req) => {
   try {
-    // Verify this is a cron job or authorized request
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader && req.method !== 'POST') {
+    // Only the cron job (x-cron-secret) or the service role.
+    const caller = checkCronCaller((name) => req.headers.get(name), {
+      cronSecret: Deno.env.get('CRON_SECRET'),
+      serviceRoleKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),
+    });
+    if (!caller.ok) {
+      console.warn('[send-attendance-reminders] refused call without cron secret');
       return new Response('Unauthorized', { status: 401 });
     }
 

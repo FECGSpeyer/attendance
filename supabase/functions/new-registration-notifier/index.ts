@@ -1,4 +1,15 @@
+// new-registration-notifier: tells the Admins/Verantwortliche of a tenant
+// about a self-registration. Called by the database webhook on new player
+// rows (payload { record } / { new }).
+//
+// The gateway lets the anon key through, so the payload is not trusted: only
+// record.id and record.tenantId are taken from it, the person is read again
+// from the database (same id AND tenantId, self-registered, created in the
+// last REGISTRATION_WINDOW_MINUTES) and name, phone and group come from there.
+// Archived leaders (player.left) are left out.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { positiveId } from '../_shared/caller.ts';
+import { dropArchived } from '../_shared/archived.ts';
 import { sendPushToUser } from '../_shared/send-push.ts';
 import { logNotification } from '../_shared/log-notification.ts';
 import { Lang, normalizeLang, t } from '../_shared/i18n.ts';
@@ -13,6 +24,10 @@ interface NotificationConfig {
   push_and_telegram?: boolean | null;
   language?: string | null;
 }
+
+/// A webhook call arrives seconds after the insert; older rows are refused.
+const REGISTRATION_WINDOW_MINUTES = 15;
+const TELEGRAM_TIMEOUT_MS = 10_000;
 
 const CORS_HEADERS = {
   'Content-Type': 'application/json',
@@ -39,21 +54,14 @@ Deno.serve(async (req) => {
       return new Response('Bad Request: missing record', { status: 400 });
     }
 
-    const tenantId = record.tenantId;
-    const name = `${record.firstName} ${record.lastName}`;
-    const phone = record.phone;
-    const pending = record.pending;
-    const self_register = record.self_register;
-    const groupId = record.instrument;
-
-    if (!self_register) {
-      return new Response(JSON.stringify({
-        message: 'Not registered by his own',
-        tenantId,
-      }), { headers: CORS_HEADERS });
+    // Nothing to do for persons added by the leadership (no lookup needed).
+    if (record.self_register === false) {
+      return new Response(JSON.stringify({ message: 'Not registered by his own' }), { headers: CORS_HEADERS });
     }
 
-    if (!tenantId || !name) {
+    const playerId = positiveId(record.id);
+    const tenantId = positiveId(record.tenantId);
+    if (!playerId || !tenantId) {
       return new Response(JSON.stringify({
         error: 'Missing required parameters',
       }), { status: 400, headers: CORS_HEADERS });
@@ -64,6 +72,39 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     );
     const telegramBotToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
+
+    // The person as stored, not as the request claims.
+    const { data: person, error: personError } = await supabase
+      .from('player')
+      .select('id, tenantId, firstName, lastName, phone, pending, self_register, instrument, created_at, left')
+      .eq('id', playerId)
+      .eq('tenantId', tenantId)
+      .maybeSingle();
+    if (personError) {
+      console.error(`[new-registration-notifier] tenant=${tenantId} player lookup failed:`, personError);
+      return new Response(JSON.stringify({ error: 'Lookup failed' }), { status: 500, headers: CORS_HEADERS });
+    }
+    if (!person || !person.self_register || person.left) {
+      return new Response(JSON.stringify({
+        message: 'Not registered by his own',
+        tenantId,
+      }), { headers: CORS_HEADERS });
+    }
+    const createdAt = Date.parse(String(person.created_at ?? ''));
+    if (!Number.isFinite(createdAt) || Date.now() - createdAt > REGISTRATION_WINDOW_MINUTES * 60_000) {
+      console.log(`[new-registration-notifier] tenant=${tenantId} registration not fresh, skipped`);
+      return new Response(JSON.stringify({ message: 'Not a new registration', tenantId }), { headers: CORS_HEADERS });
+    }
+
+    const name = `${person.firstName ?? ''} ${person.lastName ?? ''}`.trim();
+    const phone = person.phone;
+    const pending = person.pending;
+    const groupId = person.instrument;
+    if (!name) {
+      return new Response(JSON.stringify({
+        error: 'Missing required parameters',
+      }), { status: 400, headers: CORS_HEADERS });
+    }
 
     console.log(`[new-registration-notifier] start tenant=${tenantId} pending=${!!pending}`);
 
@@ -79,11 +120,15 @@ Deno.serve(async (req) => {
         error: 'Tenant users record not found',
       }), { status: 404, headers: CORS_HEADERS });
     }
+    const leaderIds = await dropArchived(supabase, tenantId, [...new Set(tenantData.map((entry: { userId: string }) => entry.userId))]);
+    if (!leaderIds.length) {
+      return new Response(JSON.stringify({ message: 'No recipients', tenantId }), { headers: CORS_HEADERS });
+    }
 
     const { data: notiData, error: notiError } = await supabase
       .from('notifications')
       .select('*')
-      .or(`${tenantData.map((entry: any) => `id.eq.${entry.userId}`).join(',')}`);
+      .in('id', leaderIds);
     if (notiError || !notiData) {
       console.error(`[new-registration-notifier] tenant=${tenantId} notifications lookup failed:`, notiError);
       return new Response(JSON.stringify({
@@ -95,7 +140,7 @@ Deno.serve(async (req) => {
 
     for (const noti of notiData as NotificationConfig[]) {
       if (!noti.enabled) continue;
-      if (noti.enabled_tenants && !noti.enabled_tenants.includes(tenantId)) continue;
+      if (noti.enabled_tenants && !noti.enabled_tenants.map(Number).includes(tenantId)) continue;
       if (!noti.registrations) continue;
 
       const hasPush = !!noti.push_enabled;
@@ -130,7 +175,8 @@ Deno.serve(async (req) => {
         .from('instruments')
         .select('name')
         .eq('id', groupId)
-        .single();
+        .eq('tenantId', tenantId)
+        .maybeSingle();
       group = groupData?.name ?? '';
     }
 
@@ -159,8 +205,10 @@ Deno.serve(async (req) => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ chat_id: r.chatId, text: messageText, parse_mode: 'markdown' }),
-        });
-        telegramSent = res.ok;
+          signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
+        }).catch((e) => { console.error('[new-registration-notifier] Telegram failed:', e); return null; });
+        await res?.body?.cancel();
+        telegramSent = !!res?.ok;
       }
 
       if (pushSent > 0 || telegramSent) {
@@ -188,7 +236,6 @@ Deno.serve(async (req) => {
     console.error('[new-registration-notifier] fatal:', error);
     return new Response(JSON.stringify({
       error: 'Internal Server Error',
-      details: error.message,
     }), { status: 500, headers: CORS_HEADERS });
   }
 });
