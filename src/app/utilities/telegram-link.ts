@@ -36,5 +36,6 @@ export function parseTelegramLinkUrl(data: unknown): string | null {
   if (keys.length !== 1 || keys[0] !== 'start') { return null; }
   const token = uri.searchParams.get('start') ?? '';
   if (!/^l[A-Za-z0-9_-]{43}$/.test(token)) { return null; }
-  return uri.toString();
+  // Build the link ourselves from the validated token instead of passing on the bot's raw URL.
+  return `https://t.me/${TELEGRAM_BOT_USERNAME}?start=${token}`;
 }

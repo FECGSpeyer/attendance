@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.43",
+      "date": "15.12.2026",
+      "changes": [
+        "🔒 Telegram verbinden: Der Link wird jetzt in der App selbst aus dem geprüften Einmal-Code aufgebaut, und bei Zeitüberschreitung wird die Anfrage wirklich abgebrochen."
+      ]
+    },
+    {
       "version": "4.19.42",
       "date": "15.12.2026",
       "changes": [
