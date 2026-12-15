@@ -2434,15 +2434,15 @@ export class AttendancePage implements OnInit, OnDestroy {
     }
   }
 
-  /**
-   * Posts this Termin as a card into a Telegram group via @attendix_bot: the server signs a
-   * startgroup link, Telegram lets the user pick the group and the bot posts the card there.
-   */
   /** Same roles as the bot's card_link check (CARD_POST_ROLES); it answers every other role with 404. */
   get canPostTelegramCard(): boolean {
     return canPostTelegramCard(this.db.tenantUser()?.role);
   }
 
+  /**
+   * Posts this Termin as a card into a Telegram group via @attendix_bot: the server signs a
+   * startgroup link, Telegram lets the user pick the group and the bot posts the card there.
+   */
   async sendTelegramCard(): Promise<void> {
     const loading = await this.loadingController.create();
     await loading.present();

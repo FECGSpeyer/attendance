@@ -101,9 +101,11 @@ export class NotificationsPage implements OnInit, OnDestroy {
     let url: string | null = null;
     let rateLimited = false;
     try {
-      const request = this.db.getSupabase().functions.invoke('attendix-bot', { body: { action: 'link_token' } });
-      const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), TELEGRAM_LINK_TIMEOUT_MS));
-      const { data, error } = await Promise.race([request, timeout]);
+      // The timeout aborts the request itself (not only the wait for it), and the timer is always cleared.
+      const { data, error } = await this.db.getSupabase().functions.invoke('attendix-bot', {
+        body: { action: 'link_token' },
+        timeout: TELEGRAM_LINK_TIMEOUT_MS,
+      });
       if (error) {
         rateLimited = (error as any).context?.status === 429;
         if (!rateLimited) { console.error('attendix-bot link_token failed:', error); }

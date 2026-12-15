@@ -10,6 +10,13 @@ describe('telegram-link', () => {
       .toBe(`https://t.me/attendix_bot?start=${token}`);
   });
 
+  it('returns a self-built canonical link, not the raw URL of the answer', () => {
+    const canonical = `https://t.me/attendix_bot?start=${token}`;
+    expect(parseTelegramLinkUrl({ url: `https://T.ME/attendix_bot?start=${token}` })).toBe(canonical);
+    expect(parseTelegramLinkUrl({ url: `https://t.me:443/attendix_bot?start=${token}` })).toBe(canonical);
+    expect(parseTelegramLinkUrl({ url: `https://t.me/attendix_bot?start=${token}`, extra: 'x' })).toBe(canonical);
+  });
+
   it('refuses old user id links and other hosts or bots', () => {
     expect(parseTelegramLinkUrl({ url: 'https://t.me/attendix_bot?start=3f1c2a8e-0000-4000-8000-000000000000' })).toBeNull();
     expect(parseTelegramLinkUrl({ url: `https://evil.example/attendix_bot?start=${token}` })).toBeNull();
