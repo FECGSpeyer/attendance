@@ -12,9 +12,11 @@ interface LegacyIcalHit {
   last_seen: string;
 }
 
+/** Calendars the user marked as "Erledigt": never shown again. */
 const DISMISSED_KEY = 'icalMigrationDismissed';
-/** After "Erledigt" the notice comes back only if the old address is still fetched this much later. */
-const RESHOW_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
+/** Until when "Später" hides the notice (ms since epoch). */
+const SNOOZED_UNTIL_KEY = 'icalMigrationSnoozedUntil';
+const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Since the move to our own server (20.11.2026) calendar subscriptions with the
@@ -35,13 +37,16 @@ export class IcalMigrationService {
     if (this.checked) return;
     this.checked = true;
     try {
+      if (Date.now() < this.readSnoozedUntil()) return;
       const { data, error } = await this.db.getSupabase().rpc('my_ical_legacy_hits');
       if (error || !Array.isArray(data)) return;
       const dismissed = this.readDismissed();
-      const open = this.uniqueFeeds(data as LegacyIcalHit[]).filter((hit) => {
-        const dismissedAt = dismissed[this.hitId(hit)];
-        return !dismissedAt || new Date(hit.last_seen).getTime() >= dismissedAt + RESHOW_AFTER_MS;
-      });
+      // Old calendar apps keep fetching the old address for a while (other
+      // devices, a group calendar someone else subscribed), so "Erledigt" must
+      // hide a calendar for good, or the notice would come back on every start.
+      const open = this.uniqueFeeds(
+        (data as LegacyIcalHit[]).filter((hit) => !dismissed[this.hitId(hit)]),
+      );
       // One notice for all affected subscriptions, never one per subscription.
       if (open.length) await this.showNotice(open);
     } catch (e) {
@@ -102,7 +107,7 @@ export class IcalMigrationService {
           text: translate('icalMigration.done'),
           handler: () => this.saveDismissed(hits.map((h) => this.hitId(h))),
         },
-        { text: translate('svc.later'), role: 'cancel' },
+        { text: translate('svc.later'), role: 'cancel', handler: () => this.saveSnooze() },
       ],
     });
     await alert.present();
@@ -114,6 +119,22 @@ export class IcalMigrationService {
       return JSON.parse(localStorage.getItem(DISMISSED_KEY) || '{}') || {};
     } catch {
       return {};
+    }
+  }
+
+  private readSnoozedUntil(): number {
+    try {
+      return Number(localStorage.getItem(SNOOZED_UNTIL_KEY)) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  private saveSnooze(): void {
+    try {
+      localStorage.setItem(SNOOZED_UNTIL_KEY, String(Date.now() + SNOOZE_MS));
+    } catch {
+      // Storage blocked: the notice simply shows again next time.
     }
   }
 
