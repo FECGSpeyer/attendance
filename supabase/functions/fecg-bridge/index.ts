@@ -19,6 +19,7 @@ import {
   withUids,
 } from '../_shared/plan-edit.ts';
 import { allPages, chunk } from '../_shared/paging.ts';
+import { GRUPPEN_ACTIONS, handleGruppen } from './gruppen.ts';
 
 // Bridge for the Gemeinde App (FECG Speyer, FECG Schwegenheim). Auth: header x-gemeinde-app-key,
 // of which tenant_groups stores only the SHA-256.
@@ -52,6 +53,10 @@ import { allPages, chunk } from '../_shared/paging.ts';
 // POST { action: 'planning_save', kind: 'templates' | 'fields', old, value }
 //                                                 replaces them when `old` is still current, else 409 + current.
 // Plans carry `unpublished: true` while only their editors may see them.
+//
+// Group management of the Gemeinde App (2026-12-18): tenant_create, account_ensure, login_link, role_set,
+// tenant_overview, person_save/leave/pause, group_save/delete, event_create/update/delete, attendance_set;
+// see gruppen.ts.
 //
 // Attendance card in the Gemeinde App group chats (2026-11-21):
 // POST { action: 'live_skip', personIds }         persons who show the running ORG plan as a Live Activity in the
@@ -241,6 +246,7 @@ async function handleWrite(req: Request, org: Org): Promise<Response> {
   } catch {
     return json({ error: 'invalid_body' }, 400);
   }
+  if (GRUPPEN_ACTIONS.has(String(body.action))) { return handleGruppen(supabase, org, await orgTenantIds(org.id), body); }
   if (body.action === 'persons') { return handlePersons(org); }
   if (body.action === 'attendance') { return handleAttendance(org, body); }
   if (body.action === 'status') { return handleStatus(org, body); }

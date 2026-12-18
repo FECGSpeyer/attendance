@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.48",
+      "date": "18.12.2026",
+      "changes": [
+        "🔗 Gemeinde App: Gruppen lassen sich jetzt vollständig aus der Gemeinde App verwalten (Instanz anlegen, Rollen, Personen, Untergruppen, Termine, Anwesenheit). Attendix prüft dabei die Rechte der handelnden Person wie in der App."
+      ]
+    },
+    {
       "version": "4.19.47",
       "date": "17.12.2026",
       "changes": [
