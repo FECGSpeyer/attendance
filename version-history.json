@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.49",
+      "date": "18.12.2026",
+      "changes": [
+        "🔔 Neue Instanzen melden sich per Push beim Attendix-Entwicklerkonto (nur Instanzname und Name der Person, die sie angelegt hat)."
+      ]
+    },
+    {
       "version": "4.19.48",
       "date": "18.12.2026",
       "changes": [
