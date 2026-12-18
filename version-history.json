@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.50",
+      "date": "18.12.2026",
+      "changes": [
+        "🔗 Gemeinde App: Gruppenverwaltungen lassen sich mit bestehenden Instanzen verbinden (fehlende Termin-Arten werden ergänzt), gelöschte Konten werden in Attendix anonymisiert."
+      ]
+    },
+    {
       "version": "4.19.49",
       "date": "18.12.2026",
       "changes": [

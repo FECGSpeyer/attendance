@@ -6,8 +6,9 @@
 // Every action is POST { action, ... } with the organisation key (x-gemeinde-app-key) and only
 // touches instances of that organisation. Actions that change data take `actorUserId`, the
 // Attendix account of the acting person (Gemeinde App: linked account, see account_ensure), and
-// `actorName` for the histories. The Gemeinde App's automatic membership sync acts as `system`
-// (`actorUserId` absent) and may only do what the sync needs (SYSTEM_ACTIONS).
+// `actorName` for the histories. Without `actorUserId` the Gemeinde App acts as `system`: it has
+// checked the rights itself (group leaders, area rights, app admins that have no Attendix role)
+// and only the label goes into the histories. With `actorUserId` the Attendix role is checked too.
 //
 // tenant_create   { name, shortName?, creatorUserId? }        → { ensembleId, groups, types }
 // account_ensure  { appUserId, email?, firstName, lastName, msOid? }
@@ -28,6 +29,14 @@
 // event_delete    { ensembleId, attendanceId, actorUserId }
 // attendance_set  { ensembleId, attendanceId, changes: [{ personId, status, notes?, expected? }], actorUserId }
 //                 → { ok, applied, conflicts } ; a conflict leaves that person unchanged
+// types_ensure    { ensembleId }                              → { types } (adds missing Gruppenstunde,
+//                 Sonderstunde, Putzen to an older instance)
+// person_anonymize { ensembleId, personId }                   (account deleted in the Gemeinde App)
+// account_delete  { userId }                                  → { deleted } (only silent accounts that
+//                 never signed in and were made by the Gemeinde App)
+//
+// person_save finds an existing person also by extra.gemeinde_app_id, so a repeated save after a
+// failed request never makes a twin.
 
 // deno-lint-ignore-file no-explicit-any
 
@@ -72,12 +81,7 @@ const HISTORY_GROUP_CHANGE = 7;
 export const GRUPPEN_ACTIONS = new Set([
   'tenant_create', 'account_ensure', 'login_link', 'role_set', 'tenant_overview', 'person_save',
   'person_leave', 'person_pause', 'group_save', 'group_delete', 'event_create', 'event_update',
-  'event_delete', 'attendance_set',
-]);
-
-/** What the Gemeinde App's automatic sync may do without a person acting. */
-const SYSTEM_ACTIONS = new Set([
-  'tenant_create', 'account_ensure', 'login_link', 'role_set', 'tenant_overview', 'person_save', 'person_leave',
+  'event_delete', 'attendance_set', 'types_ensure', 'person_anonymize', 'account_delete',
 ]);
 
 interface Org { id: number; name: string }
@@ -132,6 +136,7 @@ export async function handleGruppen(
       case 'tenant_create': return json(await tenantCreate(ctx));
       case 'account_ensure': return json(await accountEnsure(ctx));
       case 'login_link': return json(await loginLink(ctx));
+      case 'account_delete': return json(await accountDelete(ctx));
     }
     const tenantId = ensemble(ctx);
     const actor = await actorFor(ctx, tenantId, action);
@@ -147,6 +152,8 @@ export async function handleGruppen(
       case 'event_update': return json(await eventUpdate(ctx, tenantId, actor));
       case 'event_delete': return json(await eventDelete(ctx, tenantId, actor));
       case 'attendance_set': return json(await attendanceSet(ctx, tenantId, actor));
+      case 'types_ensure': return json(await typesEnsure(ctx, tenantId, actor));
+      case 'person_anonymize': return json(await personAnonymize(ctx, tenantId, actor));
     }
     return json({ error: 'unknown_action' }, 400);
   } catch (e) {
@@ -167,7 +174,7 @@ async function actorFor(ctx: Ctx, tenantId: number, action: string): Promise<Act
   const label = actorLabel(ctx.body.actorName);
   const userId = typeof ctx.body.actorUserId === 'string' && ctx.body.actorUserId ? ctx.body.actorUserId : null;
   if (!userId) {
-    if (!SYSTEM_ACTIONS.has(action)) { throw new Fail('actor_required', 403); }
+    // The Gemeinde App checked the rights itself (it holds the organisation key).
     return { system: true, userId: null, role: null, perm: null, label };
   }
   const { data: tu } = await ctx.db
@@ -553,7 +560,11 @@ async function personSave(ctx: Ctx, tenantId: number, actor: Actor): Promise<unk
 
   // Same person already there (account or e-mail): no twin.
   const { data: active } = await db.from('player').select('*').eq('tenantId', tenantId).is('left', null).limit(5000);
-  const twin = ((active ?? []) as any[]).find(x => (appId && x.appId === appId) || (email && String(x.email ?? '').toLowerCase() === email));
+  const appKey = typeof extra?.gemeinde_app_id === 'string' ? extra.gemeinde_app_id : null;
+  const twin = ((active ?? []) as any[]).find(x =>
+    (appKey && x.additional_fields?.gemeinde_app_id === appKey) ||
+    (appId && x.appId === appId) ||
+    (email && String(x.email ?? '').toLowerCase() === email));
   if (twin) { return { person: twin, created: false, existing: true }; }
 
   const groupId = await groupOf(ctx, tenantId, positiveInt(p.groupId));
@@ -799,4 +810,75 @@ async function attendanceSet(ctx: Ctx, tenantId: number, actor: Actor): Promise<
     applied: plan.updates.length + plan.inserts.length - plan.updates.filter(u => conflicted.has(u.personId)).length,
     conflicts: plan.conflicts,
   };
+}
+
+// ---------------------------------------------------------------- types
+
+/** Older instances (choirs, orchestras) get the Gemeinde App's Termin types next to their own. */
+async function typesEnsure(ctx: Ctx, tenantId: number, actor: Actor): Promise<unknown> {
+  allow(actor, 'manage');
+  const { db } = ctx;
+  const { data: existing, error } = await db.from('attendance_types').select('id, name').eq('tenant_id', tenantId);
+  check(error, 'attendance_types select');
+  const names = new Set(((existing ?? []) as any[]).map(t => String(t.name)));
+  const missing = defaultTypes(tenantId).filter(t => !names.has(t.name));
+  let created: any[] = [];
+  if (missing.length) {
+    const { data, error: insertError } = await db.from('attendance_types').insert(missing).select('id, name');
+    check(insertError, 'attendance_types insert');
+    created = (data ?? []) as any[];
+  }
+  return { types: [...((existing ?? []) as any[]), ...created] };
+}
+
+// ---------------------------------------------------------------- deleting accounts
+
+/**
+ * A Gemeinde App account was deleted (Matthias, 18.12.2026): the person stays for the statistics
+ * of the past, without anything that names them.
+ */
+async function personAnonymize(ctx: Ctx, tenantId: number, actor: Actor): Promise<unknown> {
+  allow(actor, 'manage');
+  const { db, body } = ctx;
+  const person = await personOf(ctx, tenantId, must(positiveInt(body.personId)));
+  const today = new Date().toISOString().slice(0, 10);
+  const { error } = await db.from('player').update({
+    firstName: 'Gelöschte',
+    lastName: 'Person',
+    email: null,
+    appId: null,
+    birthday: null,
+    phone: null,
+    telegramId: null,
+    notes: '',
+    img: null,
+    additional_fields: {},
+    global_person_id: null,
+    left: person.left ?? today,
+    history: [{ date: new Date().toISOString(), text: `Anonymisiert (${actor.label})`, type: HISTORY_ARCHIVED }],
+  }).eq('id', person.id).eq('tenantId', tenantId);
+  check(error, 'player anonymize');
+  await db.from('person_attendances').update({ notes: '' }).eq('person_id', person.id);
+  return { ok: true };
+}
+
+/** Deletes a silent account again: only one the Gemeinde App made and that never signed in. */
+async function accountDelete(ctx: Ctx): Promise<unknown> {
+  const { db, body } = ctx;
+  const userId = must(typeof body.userId === 'string' ? body.userId : null);
+  const { data } = await db.auth.admin.getUserById(userId);
+  const user = data?.user;
+  if (!user) { return { deleted: false }; }
+  if (user.last_sign_in_at || user.user_metadata?.source !== 'gemeinde-app') { return { deleted: false }; }
+  // Only accounts of this organisation's instances.
+  const { data: rows } = await db.from('tenantUsers').select('tenantId').eq('userId', userId);
+  const tenants = ((rows ?? []) as any[]).map(r => r.tenantId as number);
+  if (tenants.some(t => !ctx.tenantIds.includes(t))) { return { deleted: false }; }
+  if (tenants.length) {
+    const { error } = await db.from('tenantUsers').delete().eq('userId', userId).in('tenantId', ctx.tenantIds);
+    check(error, 'tenantUsers delete account');
+  }
+  const { error } = await db.auth.admin.deleteUser(userId);
+  check(error, 'account delete');
+  return { deleted: true };
 }
