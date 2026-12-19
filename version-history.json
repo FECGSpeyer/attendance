@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.51",
+      "date": "19.12.2026",
+      "changes": [
+        "🔗 Gemeinde App: Wird ein Termin dort zwischen Gruppenstunde und Sonderstunde umgestellt, ändert sich die Termin-Art auch in Attendix."
+      ]
+    },
+    {
       "version": "4.19.50",
       "date": "18.12.2026",
       "changes": [

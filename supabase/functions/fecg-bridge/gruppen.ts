@@ -747,6 +747,8 @@ async function eventUpdate(ctx: Ctx, tenantId: number, actor: Actor): Promise<un
   if (body.title !== undefined) { update.typeInfo = cleanText(body.title, 200); }
   if (body.notes !== undefined) { update.notes = multilineText(body.notes, 2000); }
   if (body.place !== undefined) { update.place = cleanText(body.place, 200) || null; }
+  // Gruppenstunde ↔ Sonderstunde in the Gemeinde App (Matthias, 19.12.2026)
+  if (body.typeId !== undefined) { update.type_id = (await typeOf(ctx, tenantId, body.typeId)).id; }
   if (!Object.keys(update).length) { return { ok: true }; }
   const { error } = await db.from('attendance').update(update).eq('id', att.id).eq('tenantId', tenantId);
   check(error, 'attendance update');
