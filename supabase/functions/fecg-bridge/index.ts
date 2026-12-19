@@ -97,6 +97,7 @@ interface FieldSelection {
   time: string;
   conductor?: string;
   info?: string;
+  techInfo?: string;
   songId?: number;
   isGroup?: boolean;
   groupId?: string;
@@ -155,6 +156,8 @@ function mapFields(fields: FieldSelection[], beamerActive: boolean, songFiles: M
     minutes: f.isGroup ? 0 : (Number(f.time) || 0),
     conductor: f.conductor || null,
     info: f.info || null,
+    // Only for Technik; the Gemeinde App hides it from normal viewers.
+    techInfo: f.techInfo || null,
     note: f.id.includes('noteFld'),
     isGroup: !!f.isGroup,
     groupUid: f.groupId ? headUid.get(f.groupId) ?? f.groupId : null,
