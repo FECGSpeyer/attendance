@@ -16,6 +16,8 @@ export interface EditField {
   time: string;
   conductor?: string;
   info?: string;
+  /** Hinweise nur für die Technik (Mischpult, Beamer). */
+  techInfo?: string;
   songId?: number;
   isGroup?: boolean;
   groupId?: string;
@@ -39,6 +41,7 @@ export interface NewFieldInput {
   minutes?: number;
   conductor?: string;
   info?: string;
+  techInfo?: string;
   needsBeamer?: boolean | null;
   songId?: number | null;
 }
@@ -186,6 +189,8 @@ function newField(input: NewFieldInput, groupHeadId: string | undefined, used: S
   };
   const info = text(input.info, MAX_TEXT).trim();
   if (info) { field.info = info; }
+  const techInfo = text(input.techInfo, MAX_TEXT).trim();
+  if (techInfo) { field.techInfo = techInfo; }
   if (kind === 'block') { field.isGroup = true; }
   if (kind === 'item' && groupHeadId) { field.groupId = groupHeadId; }
   if (kind === 'item' && typeof input.needsBeamer === 'boolean') { field.needsBeamer = input.needsBeamer; }
@@ -193,7 +198,7 @@ function newField(input: NewFieldInput, groupHeadId: string | undefined, used: S
   return field;
 }
 
-const FIELD_KEYS = ['name', 'time', 'conductor', 'info', 'needsBeamer', 'songId'] as const;
+const FIELD_KEYS = ['name', 'time', 'conductor', 'info', 'techInfo', 'needsBeamer', 'songId'] as const;
 const META_KEYS = ['title', 'time', 'end', 'unpublished'] as const;
 
 function checkBefore(current: Record<string, unknown>, before: Record<string, unknown> | undefined,
@@ -225,6 +230,9 @@ function applyUpdate(fields: EditField[], op: Extract<PlanOp, { op: 'update' }>)
     } else if (key === 'info') {
       const info = text(value, MAX_TEXT).trim();
       if (info) { field.info = info; } else { delete field.info; }
+    } else if (key === 'techInfo') {
+      const techInfo = text(value, MAX_TEXT).trim();
+      if (techInfo) { field.techInfo = techInfo; } else { delete field.techInfo; }
     } else if (key === 'needsBeamer') {
       if (typeof value === 'boolean') { field.needsBeamer = value; } else { delete field.needsBeamer; }
     } else if (key === 'songId') {
@@ -352,6 +360,7 @@ export function freshFields(fields: unknown): EditField[] {
     ids.set(oldId, id);
     const field: EditField = { id, uid: crypto.randomUUID(), name, time: f.isGroup ? '0' : minutes(f.time), conductor: text(f.conductor, MAX_NAME) };
     if (typeof f.info === 'string' && f.info.trim()) { field.info = text(f.info, MAX_TEXT); }
+    if (typeof f.techInfo === 'string' && f.techInfo.trim()) { field.techInfo = text(f.techInfo, MAX_TEXT); }
     if (f.isGroup) { field.isGroup = true; }
     if (f.groupId) { field.groupId = String(f.groupId); }
     if (typeof f.needsBeamer === 'boolean') { field.needsBeamer = f.needsBeamer; }
