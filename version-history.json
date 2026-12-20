@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.53",
+      "date": "20.12.2026",
+      "changes": [
+        "✨ Gemeinde App: Pläne einer Gruppe lassen sich dort zum ORG-Plan machen."
+      ]
+    },
+    {
       "version": "4.19.52",
       "date": "20.12.2026",
       "changes": [

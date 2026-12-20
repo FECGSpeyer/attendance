@@ -51,6 +51,8 @@ import { GRUPPEN_ACTIONS, handleGruppen } from './gruppen.ts';
 //                                                 a free ORG plan (shared_plans) of the organisation; `fields`
 //                                                 from a template or a copy get fresh ids. Answers { ok, plan }.
 // POST { action: 'plan_delete', plan }            removes the plan (the Termin itself stays).
+// POST { action: 'plan_make_org', plan }          turns the plans of a single ensemble's Termin into ORG plans
+//                                                 (attendance.is_org_plan, 2026-12-20). Answers { ok: true }.
 // POST { action: 'songs', attendanceIds?, q? }  Werke for the Gemeinde App point editor (2026-12-07): those entered
 //                                                 in the history of the given Termine (`planned`, with the conductor and
 //                                                 the instance) and a search in the repertoire of all the org's
@@ -266,6 +268,7 @@ async function handleWrite(req: Request, org: Org): Promise<Response> {
   if (body.action === 'plan_edit') { return handlePlanEdit(org, body); }
   if (body.action === 'plan_create') { return handlePlanCreate(org, body); }
   if (body.action === 'plan_delete') { return handlePlanDelete(org, body); }
+  if (body.action === 'plan_make_org') { return handlePlanMakeOrg(org, body); }
   if (body.action === 'live_skip') { return handleLiveSkip(org, body); }
   if (body.action === 'planning') { return handlePlanning(org); }
   if (body.action === 'songs') { return handleSongs(org, body); }
@@ -489,6 +492,23 @@ async function handlePlanDelete(org: Org, body: Record<string, unknown>): Promis
     }
   }
   return json({ error: 'busy' }, 409);
+}
+
+/** Group plan -> ORG plan: the flag belongs to the Termin, like the switch in Attendix's planning page. */
+async function handlePlanMakeOrg(org: Org, body: Record<string, unknown>): Promise<Response> {
+  const ref = await loadPlanRef(org, String(body.plan ?? ''));
+  if (!ref) { return json({ error: 'not_found' }, 404); }
+  if (ref.kind !== 'attendance') { return json({ ok: true }); } // free plans are ORG plans already
+  const { error } = await supabase
+    .from('attendance')
+    .update({ is_org_plan: true })
+    .eq('id', ref.id)
+    .eq('tenantId', ref.tenantId);
+  if (error) {
+    console.error('fecg-bridge plan_make_org failed', error);
+    return json({ error: 'write_failed' }, 500);
+  }
+  return json({ ok: true });
 }
 
 const PLANNING_COLUMNS = { templates: 'planning_templates', fields: 'default_fields' } as const;
