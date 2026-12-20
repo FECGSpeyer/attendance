@@ -34,7 +34,8 @@ import { GRUPPEN_ACTIONS, handleGruppen } from './gruppen.ts';
 //                                      can link its calendar entries to them.
 //                                      With `groups=1` plans of a single ensemble come too (`orgPlan: false`,
 //                                      `ensembleId`, `leaders` = Attendix accounts of its
-//                                      Admins/Verantwortliche); the Gemeinde App shows them
+//                                      Admins/Verantwortliche, `leaderPersons` = their
+//                                      persons there); the Gemeinde App shows them
 //                                      only to those.
 // POST { action: 'point', plan, field, file }   SongBeamer file of a Programmpunkt
 // POST { action: 'song', songId, file }         SongBeamer file of a Werk
@@ -1029,6 +1030,7 @@ Deno.serve(async (req: Request) => {
 
   // Leaders (Admin, Verantwortlich) per ensemble that has a group plan, archived ones left out.
   const leaders = new Map<number, string[]>();
+  const leaderPersons = new Map<number, number[]>();
   const groupTenants = [...new Set([...groupPast, ...groupUp].map(r => Number(r.tenantId)))];
   if (groupTenants.length) {
     const { data: users, error } = await supabase
@@ -1044,6 +1046,16 @@ Deno.serve(async (req: Request) => {
       for (const tenantId of groupTenants) {
         const ids = [...new Set((users ?? []).filter((u: any) => Number(u.tenantId) === tenantId).map((u: any) => String(u.userId)))];
         leaders.set(tenantId, ids.length ? await dropArchived(supabase, tenantId, ids) : []);
+      }
+      // Their persons too: the Gemeinde App links persons to its members (ms/email) even
+      // when the Attendix account itself was never linked there.
+      for (const tenantId of groupTenants) {
+        const ids = leaders.get(tenantId) ?? [];
+        if (!ids.length) { leaderPersons.set(tenantId, []); continue; }
+        const { data: persons, error: pError } = await supabase
+          .from('player').select('id').eq('tenantId', tenantId).in('appId', ids).is('left', null);
+        if (pError) { throw pError; }
+        leaderPersons.set(tenantId, (persons ?? []).map((p: any) => p.id as number));
       }
     } catch (error) {
       console.error('fecg-bridge leaders failed', error);
@@ -1095,7 +1107,9 @@ Deno.serve(async (req: Request) => {
         orgPlan: !groupIds.has(row.id),
         ensembleId: row.tenantId,
         // Attendix accounts that may see and edit a group plan in the Gemeinde App.
-        ...(groupIds.has(row.id) ? { leaders: leaders.get(Number(row.tenantId)) ?? [] } : {}),
+        ...(groupIds.has(row.id)
+          ? { leaders: leaders.get(Number(row.tenantId)) ?? [], leaderPersons: leaderPersons.get(Number(row.tenantId)) ?? [] }
+          : {}),
       });
     });
   }
