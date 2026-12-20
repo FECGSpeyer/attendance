@@ -19,6 +19,7 @@ import {
   withUids,
 } from '../_shared/plan-edit.ts';
 import { allPages, chunk } from '../_shared/paging.ts';
+import { dropArchived } from '../_shared/archived.ts';
 import { GRUPPEN_ACTIONS, handleGruppen } from './gruppen.ts';
 
 // Bridge for the Gemeinde App (FECG Speyer, FECG Schwegenheim). Auth: header x-gemeinde-app-key,
@@ -31,6 +32,10 @@ import { GRUPPEN_ACTIONS, handleGruppen } from './gruppen.ts';
 //                                      (every Termin of those tenants in [from, to], any
 //                                      type, with its Attendix link) so the Gemeinde App
 //                                      can link its calendar entries to them.
+//                                      Plans of a single ensemble come too (`orgPlan: false`,
+//                                      `ensembleId`, `leaders` = Attendix accounts of its
+//                                      Admins/Verantwortliche); the Gemeinde App shows them
+//                                      only to those.
 // POST { action: 'point', plan, field, file }   SongBeamer file of a Programmpunkt
 // POST { action: 'song', songId, file }         SongBeamer file of a Werk
 //   file = { name, path } or null to remove it. Points are written through the SQL function
@@ -59,9 +64,10 @@ import { GRUPPEN_ACTIONS, handleGruppen } from './gruppen.ts';
 // see gruppen.ts.
 //
 // Attendance card in the Gemeinde App group chats (2026-11-21):
-// POST { action: 'live_skip', personIds }         persons who show the running ORG plan as a Live Activity in the
-//                                                 Gemeinde App; live-activity-tick skips them for ORG plans (the
-//                                                 whole list is replaced). -> { ok, count }
+// POST { action: 'live_skip', personIds, userIds? } persons (or linked Attendix accounts) who show the running plan
+//                                                 as a Live Activity in the Gemeinde App; live-activity-tick skips
+//                                                 them for ORG plans and, as leaders, for group plans (the whole
+//                                                 list is replaced). -> { ok, count }
 // POST { action: 'persons' }                      active persons of all the org's tenants, so
 //                                                 the Gemeinde App can link them to its members
 //                                                 (email and Microsoft oid of the account, if any).
@@ -108,6 +114,7 @@ interface FieldSelection {
 interface Plan { time?: string; end?: string; title?: string; label?: string; day?: number; fields?: FieldSelection[]; unpublished?: boolean }
 
 const PAST_PLANS_LIMIT = 20;
+const LEADER_ROLES = [1, 5]; // ADMIN, RESPONSIBLE (same as live-activity-tick)
 const EVENTS_LIMIT = 2000;
 const AGENDA_ITEMS_PLACEHOLDER_ID = 'agenda-items-placeholder';
 const AUTO_BEAMER_WORDS = /lied|gedicht/i;
@@ -344,7 +351,9 @@ async function loadPlanRef(org: Org, uid: string): Promise<PlanRef | null> {
       .select('id, tenantId, is_org_plan, plan, extra_plans')
       .eq('id', Number(att[1]))
       .maybeSingle();
-    if (!row || !row.is_org_plan || !tenantIds.includes(row.tenantId)) { return null; }
+    // ORG plans and plans of a single ensemble of the org (the Gemeinde App lets only that
+    // ensemble's leaders edit those).
+    if (!row || !tenantIds.includes(row.tenantId)) { return null; }
     const list = [row.plan, ...(Array.isArray(row.extra_plans) ? row.extra_plans : [])].filter(Boolean) as Plan[];
     const index = Number(att[2]);
     if (!list[index]) { return null; }
@@ -602,27 +611,37 @@ async function handleSongs(org: Org, body: Record<string, unknown>): Promise<Res
 
 async function handleLiveSkip(org: Org, body: Record<string, unknown>): Promise<Response> {
   if (!Array.isArray(body.personIds) || body.personIds.length > 5000) { return json({ error: 'invalid_ids' }, 400); }
+  const userIds = Array.isArray(body.userIds) ? body.userIds : [];
+  if (userIds.length > 5000) { return json({ error: 'invalid_ids' }, 400); }
   const ids = [...new Set(body.personIds.map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+  const accounts = [...new Set(userIds.map(u => String(u).trim().toLowerCase()).filter(u => /^[0-9a-f-]{36}$/.test(u)))];
   const tenantIds = await orgTenantIds(org.id);
-  let valid: number[] = [];
+  const valid = new Set<number>();
   if (ids.length && tenantIds.length) {
     const { data, error } = await supabase.from('player').select('id').in('id', ids).in('tenantId', tenantIds);
     if (error) { return json({ error: 'load_failed' }, 500); }
-    valid = (data ?? []).map((p: any) => p.id as number);
+    (data ?? []).forEach((p: any) => valid.add(p.id as number));
+  }
+  // Linked Attendix accounts (Gemeinde App 1.283): their persons in the org's ensembles.
+  for (const part of chunk(accounts)) {
+    if (!tenantIds.length) { break; }
+    const { data, error } = await supabase.from('player').select('id').in('appId', part).in('tenantId', tenantIds);
+    if (error) { return json({ error: 'load_failed' }, 500); }
+    (data ?? []).forEach((p: any) => valid.add(p.id as number));
   }
   const { error: delError } = await supabase.from('gemeinde_app_live_skip').delete().eq('org_id', org.id);
   if (delError) {
     console.error('fecg-bridge live_skip failed', delError);
     return json({ error: 'write_failed' }, 500);
   }
-  if (valid.length) {
-    const { error } = await supabase.from('gemeinde_app_live_skip').insert(valid.map(id => ({ org_id: org.id, person_id: id })));
+  if (valid.size) {
+    const { error } = await supabase.from('gemeinde_app_live_skip').insert([...valid].map(id => ({ org_id: org.id, person_id: id })));
     if (error) {
       console.error('fecg-bridge live_skip failed', error);
       return json({ error: 'write_failed' }, 500);
     }
   }
-  return json({ ok: true, count: valid.length });
+  return json({ ok: true, count: valid.size });
 }
 
 async function handlePersons(org: Org): Promise<Response> {
@@ -946,6 +965,15 @@ Deno.serve(async (req: Request) => {
     .eq('is_org_plan', true)
     .eq('archived', false)
     .not('plan', 'is', null);
+  // Plans of a single ensemble (no ORG plan): the Gemeinde App shows them only to that
+  // ensemble's leaders (Matthias, 20.12.2026), see `leaders` below.
+  const groupQuery = () => supabase
+    .from('attendance')
+    .select(attSelect)
+    .in('tenantId', tenantIds)
+    .or('is_org_plan.is.null,is_org_plan.eq.false')
+    .eq('archived', false)
+    .not('plan', 'is', null);
   const adhocQuery = () => supabase
     .from('shared_plans')
     .select('id, date, time, end_time, plan_title, fields, unpublished')
@@ -963,6 +991,12 @@ Deno.serve(async (req: Request) => {
       ? attQuery().lt('date', from).order('date', { ascending: false }).limit(PAST_PLANS_LIMIT)
       : none,
     adhocQuery().lt('date', from).order('date', { ascending: false }).limit(PAST_PLANS_LIMIT),
+    tenantIds.length
+      ? groupQuery().gte('date', from).lte('date', `${to}T23:59:59`).order('date', { ascending: true })
+      : none,
+    tenantIds.length
+      ? groupQuery().lt('date', from).order('date', { ascending: false }).limit(PAST_PLANS_LIMIT)
+      : none,
   ]);
 
   // Every Termin of the org's ensembles (Probe, Übung, Vortrag, Besprechung …).
@@ -984,10 +1018,35 @@ Deno.serve(async (req: Request) => {
     return json({ error: 'load_failed' }, 500);
   }
 
-  const [attUp, adhocUp, attPast, adhocPast] = results.map((r: any) => (r.data ?? []) as any[]);
-  const pastAttIds = new Set(attPast.map(r => r.id));
+  const [attUp, adhocUp, attPast, adhocPast, groupUp, groupPast] = results.map((r: any) => (r.data ?? []) as any[]);
+  const pastAttIds = new Set([...attPast, ...groupPast].map(r => r.id));
   const pastAdhocIds = new Set(adhocPast.map(r => r.id));
-  const attRows = [...attPast, ...attUp];
+  const groupIds = new Set([...groupPast, ...groupUp].map(r => r.id));
+  const attRows = [...attPast, ...attUp, ...groupPast, ...groupUp];
+
+  // Leaders (Admin, Verantwortlich) per ensemble that has a group plan, archived ones left out.
+  const leaders = new Map<number, string[]>();
+  const groupTenants = [...new Set([...groupPast, ...groupUp].map(r => Number(r.tenantId)))];
+  if (groupTenants.length) {
+    const { data: users, error } = await supabase
+      .from('tenantUsers')
+      .select('userId, tenantId')
+      .in('tenantId', groupTenants)
+      .in('role', LEADER_ROLES);
+    if (error) {
+      console.error('fecg-bridge leaders failed', error);
+      return json({ error: 'load_failed' }, 500);
+    }
+    try {
+      for (const tenantId of groupTenants) {
+        const ids = [...new Set((users ?? []).filter((u: any) => Number(u.tenantId) === tenantId).map((u: any) => String(u.userId)))];
+        leaders.set(tenantId, ids.length ? await dropArchived(supabase, tenantId, ids) : []);
+      }
+    } catch (error) {
+      console.error('fecg-bridge leaders failed', error);
+      return json({ error: 'load_failed' }, 500);
+    }
+  }
   const adhocRows = [...adhocPast, ...adhocUp];
 
   // SongBeamer files of the Werke used in these plans.
@@ -1030,6 +1089,10 @@ Deno.serve(async (req: Request) => {
         unpublished: plan.unpublished === true,
         branding: branding(org, tenants.get(row.tenantId)),
         fields: mapFields(plan.fields ?? [], beamerActive, songFiles),
+        orgPlan: !groupIds.has(row.id),
+        ensembleId: row.tenantId,
+        // Attendix accounts that may see and edit a group plan in the Gemeinde App.
+        ...(groupIds.has(row.id) ? { leaders: leaders.get(Number(row.tenantId)) ?? [] } : {}),
       });
     });
   }
