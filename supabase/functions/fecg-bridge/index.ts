@@ -32,7 +32,7 @@ import { GRUPPEN_ACTIONS, handleGruppen } from './gruppen.ts';
 //                                      (every Termin of those tenants in [from, to], any
 //                                      type, with its Attendix link) so the Gemeinde App
 //                                      can link its calendar entries to them.
-//                                      Plans of a single ensemble come too (`orgPlan: false`,
+//                                      With `groups=1` plans of a single ensemble come too (`orgPlan: false`,
 //                                      `ensembleId`, `leaders` = Attendix accounts of its
 //                                      Admins/Verantwortliche); the Gemeinde App shows them
 //                                      only to those.
@@ -941,6 +941,9 @@ Deno.serve(async (req: Request) => {
   }
 
   const url = new URL(req.url);
+  // Group plans only for a Gemeinde App that knows them (`groups=1`, 1.283): an older one would
+  // show them to everyone like ORG plans.
+  const withGroups = url.searchParams.get('groups') === '1';
   const today = new Date();
   const from = validDate(url.searchParams.get('from')) ? url.searchParams.get('from')! : isoDate(today);
   const to = validDate(url.searchParams.get('to'))
@@ -991,10 +994,10 @@ Deno.serve(async (req: Request) => {
       ? attQuery().lt('date', from).order('date', { ascending: false }).limit(PAST_PLANS_LIMIT)
       : none,
     adhocQuery().lt('date', from).order('date', { ascending: false }).limit(PAST_PLANS_LIMIT),
-    tenantIds.length
+    withGroups && tenantIds.length
       ? groupQuery().gte('date', from).lte('date', `${to}T23:59:59`).order('date', { ascending: true })
       : none,
-    tenantIds.length
+    withGroups && tenantIds.length
       ? groupQuery().lt('date', from).order('date', { ascending: false }).limit(PAST_PLANS_LIMIT)
       : none,
   ]);
