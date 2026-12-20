@@ -469,6 +469,8 @@ export class PlanViewerComponent implements OnInit, OnDestroy {
       const name = `${planningTitle.replace('(', '').replace(')', '')}_${day}${sideBySide ? '_2x' : ''}`;
       return GemeindeAppChatService.planFile(blob ? { blob, name, asImage } : null);
     };
+    const index = allPlans(this.attendance).indexOf(this.plan);
+    const planUid = !all && this.attendance?.id ? `att-${this.attendance.id}-${index >= 0 ? index : this.planIndex}` : null;
     await this.gemeindeAppChat.open({
       title: planningTitle,
       subtitle: [
@@ -477,6 +479,8 @@ export class PlanViewerComponent implements OnInit, OnDestroy {
       ].filter(Boolean).join(' · '),
       icon: 'document-text-outline',
       options: [
+        // Plan card: the chat always shows the current plan (Matthias, 20.12.2026)
+        ...(planUid ? [{ id: 'plan', label: translate('gemeindeAppChat.planCard'), kind: 'plan' as const, planUid }] : []),
         { id: 'pdf', label: translate('gemeindeAppChat.pdfShort'), kind: 'file', build: build(false, false) },
         { id: 'pdf2x', label: translate('gemeindeAppChat.pdfA5'), kind: 'file', build: build(false, true) },
         ...(all ? [] : [{ id: 'image', label: translate('gemeindeAppChat.imageShort'), kind: 'file' as const, build: build(true, false) }]),
