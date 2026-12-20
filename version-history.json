@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "4.19.52",
+      "date": "20.12.2026",
+      "changes": [
+        "🐛 Ablaufplan: Speichern überschreibt keine Änderungen aus der Gemeinde App mehr (Beamer nötig, Beamer-Dateien, Beitrags-Verknüpfungen).",
+        "✨ Ablaufplan als Karte in einen Chat der Gemeinde App schicken; Pläne einzelner Gruppen erscheinen dort für ihre Verantwortlichen."
+      ]
+    },
+    {
       "version": "4.19.51",
       "date": "19.12.2026",
       "changes": [

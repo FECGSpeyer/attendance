@@ -17,6 +17,7 @@ import { blockTemplateFrom, childrenOf, cloneBlock, groupDuration, isGroupHead, 
 import { translate } from '@jsverse/transloco';
 import { GemeindeAppChatService, canSendToGemeindeApp } from '../services/gemeinde-app-chat/gemeinde-app-chat.service';
 import { beamerActive, ensureFieldUids, gemeindeAppLinked, needsBeamer } from '../utilities/plan-beamer';
+import { mergeRemoteRows } from '../utilities/plan-remote-merge';
 import { PlanFieldEditComponent, PlanFieldEditResult } from './plan-field-edit/plan-field-edit.component';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { isPlanPublished, stableJson } from '../utilities/plan-published';
@@ -946,6 +947,12 @@ export class PlanningPage implements OnInit, OnDestroy {
   }
 
   calculateEnd(): void {
+    this.computeEnd();
+    this.updateAttendance();
+  }
+
+  /** Ende aus Beginn und Dauer der Punkte, ohne zu speichern. */
+  private computeEnd(): void {
     normalizeGroups(this.selectedFields);
     let currentTime = dayjs(this.time);
     if (!currentTime.isValid()) {
@@ -957,8 +964,6 @@ export class PlanningPage implements OnInit, OnDestroy {
     }
 
     this.end = currentTime.format('YYYY-MM-DDTHH:mm');
-
-    this.updateAttendance();
   }
 
   /** True when the tenant has a logo and/or branding text configured. Gates the
@@ -1347,6 +1352,7 @@ export class PlanningPage implements OnInit, OnDestroy {
 
       const att = this.attendances.find((att: Attendance) => att.id === this.attendance);
       if (gemeindeAppLinked(this.db.organisation())) {
+        await this.mergeRemoteChanges(att);
         this.selectedFields = ensureFieldUids(this.selectedFields);
       }
       const plans = allPlans(att);
@@ -1370,6 +1376,32 @@ export class PlanningPage implements OnInit, OnDestroy {
       att.plan = result.plan;
       att.extra_plans = result.extra_plans;
     }
+  }
+
+  /**
+   * ORG plans are also edited in the Gemeinde App. When this copy missed a change there
+   * (app in the background, realtime event lost), saving would overwrite it: "Beamer nötig",
+   * Beamer-Dateien, new rows and the uids Beiträge point at. So the stored row is read first
+   * and merged row by row (plan-remote-merge.ts); `att` becomes the stored row.
+   */
+  private async mergeRemoteChanges(att: Attendance | undefined) {
+    if (!att?.id || !att.is_org_plan) { return; }
+    const base = allPlans(att)[this.planIndex]?.fields;
+    if (!base) { return; }
+    let fresh: Attendance | undefined;
+    try {
+      fresh = await this.db.getAttendanceById(att.id);
+    } catch {
+      return;
+    }
+    const remotePlans = allPlans(fresh);
+    const remote = remotePlans[this.planIndex]?.fields;
+    if (!fresh || !remote || remotePlans.length !== allPlans(att).length) { return; }
+    att.plan = fresh.plan;
+    att.extra_plans = fresh.extra_plans;
+    if (stableJson(remote) === stableJson(base)) { return; }
+    this.selectedFields = mergeRemoteRows(base, this.selectedFields, remote);
+    this.computeEnd();
   }
 
   // ---- several Ablaufpläne per Termin (see plan-days.ts) ----

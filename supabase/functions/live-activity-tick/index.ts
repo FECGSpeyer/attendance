@@ -73,6 +73,9 @@ interface LivePlan {
   orgId?: number | null;
   /** Ad-hoc ORG plan without a Termin: only the organisation's leaders get it. */
   orgOnly?: boolean;
+  /** Group plan (no ORG plan) of an ensemble in this organisation: the Gemeinde App shows it to the
+   *  ensemble's leaders, so leaders who have the Live Activity there don't get a second one here. */
+  groupOrgId?: number | null;
 }
 
 interface SentRow {
@@ -214,11 +217,13 @@ async function recipients(supabase: SupabaseClient, plan: LivePlan, orgTenants: 
   const att = plan.attendance;
   let allowed: string[] = [];
   let excusedUsers = new Set<string>();
+  const tenantLeaders = new Set<string>();
   if (!plan.orgOnly) {
     const { data: users } = await supabase
       .from('tenantUsers')
       .select('userId, role')
       .eq('tenantId', att.tenantId);
+    (users ?? []).forEach((u: any) => LEADER_ROLES.includes(u.role) && tenantLeaders.add(u.userId as string));
     allowed = (users ?? []).filter((u: any) =>
       !NO_PLAN_ROLES.includes(u.role) && (LEADER_ROLES.includes(u.role) || att.share_plan),
     ).map((u: any) => u.userId as string);
@@ -256,14 +261,19 @@ async function recipients(supabase: SupabaseClient, plan: LivePlan, orgTenants: 
     .in('id', allowed);
   const optedOut = new Set<string>((settings ?? []).filter((s: any) => s.live_activity === false).map((s: any) => s.id));
 
-  // ORG plans: people who show them as a Live Activity in the Gemeinde App don't get a second one here.
+  // People who show the plan as a Live Activity in the Gemeinde App don't get a second one here:
+  // everyone for ORG plans, for group plans only the ensemble's leaders (only they see it there).
   const inGemeindeApp = new Set<string>();
-  if (plan.orgId) {
-    const { data: skip } = await supabase.from('gemeinde_app_live_skip').select('person_id').eq('org_id', plan.orgId);
+  const skipOrg = plan.orgId ?? plan.groupOrgId;
+  if (skipOrg) {
+    const { data: skip } = await supabase.from('gemeinde_app_live_skip').select('person_id').eq('org_id', skipOrg);
     const personIds = (skip ?? []).map((r: any) => r.person_id as number);
     if (personIds.length) {
       const { data: players } = await supabase.from('player').select('appId').in('id', personIds);
-      (players ?? []).forEach((p: any) => p.appId && inGemeindeApp.add(p.appId as string));
+      (players ?? []).forEach((p: any) => {
+        if (!p.appId) return;
+        if (plan.orgId || tenantLeaders.has(p.appId as string)) inGemeindeApp.add(p.appId as string);
+      });
     }
   }
 
@@ -322,6 +332,7 @@ Deno.serve(async (req) => {
       const attPlans = livePlans(att, typeName.get(att.type_id ?? '') ?? '', typeColor.get(att.type_id ?? ''), tzOf.get(att.tenantId) ?? DEFAULT_TIMEZONE, now);
       // ORG plans are plan 1 only, like on the ORG-Pläne page.
       if (att.is_org_plan && attPlans[0]) attPlans[0].orgId = orgOfTenant.get(att.tenantId) ?? null;
+      if (!att.is_org_plan) attPlans.forEach(p => { p.groupOrgId = orgOfTenant.get(att.tenantId) ?? null; });
       plans.push(...attPlans);
     }
     for (const sp of (sharedPlans ?? []) as SharedPlanRow[]) {

@@ -36,14 +36,26 @@ export function needsBeamer(field: FieldSelection): boolean {
 
 /** Gives every row a unique uid so the Gemeinde App can link files to it; returns new objects only where needed. */
 export function ensureFieldUids(fields: FieldSelection[]): FieldSelection[] {
-  const seen = new Set<string>();
+  const seen = new Set<string>(fields.map(f => f.uid).filter((u): u is string => !!u));
+  const taken = new Set<string>();
+  const ids = new Map<string, number>();
   return fields.map(field => {
-    if (field.uid && !seen.has(field.uid)) {
-      seen.add(field.uid);
+    if (field.uid && !taken.has(field.uid)) {
+      taken.add(field.uid);
       return field;
     }
-    const uid = crypto.randomUUID();
+    // Rows without uid get the one fecg-bridge already uses for them (id, then id#2 …),
+    // so links made in the Gemeinde App (Beiträge) keep pointing at them.
+    let fallback: string | undefined;
+    if (!field.uid) {
+      const n = (ids.get(field.id) ?? 0) + 1;
+      ids.set(field.id, n);
+      const candidate = n > 1 ? `${field.id}#${n}` : field.id;
+      if (candidate && !seen.has(candidate)) { fallback = candidate; }
+    }
+    const uid = fallback ?? crypto.randomUUID();
     seen.add(uid);
+    taken.add(uid);
     // A duplicated uid comes from a copied row: the copy has no file of its own.
     return field.uid ? { ...field, uid, beamerFile: undefined } : { ...field, uid };
   });

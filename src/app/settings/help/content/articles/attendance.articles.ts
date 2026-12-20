@@ -115,7 +115,7 @@ Admins, Verantwortliche, Stimmführer und Helfer. Du brauchst ein Konto in der G
 
 **Wo du „In die Gemeinde App senden“ findest**
 - **Termin**: Menü (⋮) → „In die Gemeinde App senden“. Dort wählst du Anwesenheit (Karte), PDF, PDF A5 oder Bild des Ablaufplans.
-- **Ablaufplan**: beim Teilen-Knopf des Ablaufplans, beim Ansehen und beim Bearbeiten. Bei mehreren Plänen eines Termins wählst du „Nur dieser“ oder alle.
+- **Ablaufplan**: beim Teilen-Knopf des Ablaufplans, beim Ansehen und beim Bearbeiten. Bei mehreren Plänen eines Termins wählst du „Nur dieser“ oder alle. Beim Ansehen gibt es zusätzlich „Karte“: Der Chat zeigt dann den Plan selbst mit seinem aktuellen Stand statt einer Datei, und alle im Chat können ihn lesen.
 - **ORG-Ablaufpläne**: in der Liste neben jedem Plan (Sprechblasen-Symbol). Gibt es einen öffentlichen Link, kannst du auch ihn senden.
 - **Dateiablage** (Einstellungen → Dateien): Menü einer Datei.
 - **Werk**: oben das Sprechblasen-Symbol schickt den Link zum Werk, im Menü einer Datei (Noten, Audio, SongBeamer) die Datei selbst.

@@ -117,7 +117,7 @@ Admins, people in charge, voice leaders and helpers. You need an account in the 
 
 **Where to find "Send to the Gemeinde App"**
 - **Event**: menu (⋮) → "Send to the Gemeinde App". There you choose the attendance card, or the run sheet as PDF, PDF A5 or image.
-- **Run sheet**: at the run sheet's share button, both when viewing and when editing. With several plans in one event you choose this one or all of them.
+- **Run sheet**: at the run sheet's share button, both when viewing and when editing. With several plans in one event you choose this one or all of them. When viewing there is also “Card”: the chat then shows the plan itself with its current state instead of a file, and everyone in the chat can read it.
 - **Organisation run sheets**: next to each plan in the list (speech bubble icon). If there is a public link, you can send that too.
 - **File storage** (Settings → Files): a file's menu.
 - **Piece**: the speech bubble icon at the top sends the link to the piece; a file's menu (sheet music, audio, SongBeamer) sends the file itself.

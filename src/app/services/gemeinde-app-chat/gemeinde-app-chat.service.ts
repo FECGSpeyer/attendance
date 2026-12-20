@@ -26,6 +26,8 @@ export interface GemeindeAppFile {
  */
 export type GemeindeAppOption =
   | { id: string; label: string; kind: 'card'; attendanceId: number }
+  /** Ablaufplan as a plan card; planUid = fecg-bridge id att-<attendanceId>-<index> */
+  | { id: string; label: string; kind: 'plan'; planUid: string }
   | { id: string; label: string; kind: 'file'; build: () => Promise<GemeindeAppFile | null> }
   | { id: string; label: string; kind: 'url'; url: () => Promise<string>; name: string; contentType?: string }
   | { id: string; label: string; kind: 'text'; text: string };
@@ -178,6 +180,8 @@ export class GemeindeAppChatService {
     switch (option.kind) {
       case 'card':
         return (await this.call({ action: 'card', tenantId, chatId, attendanceId: option.attendanceId, text: message })).error;
+      case 'plan':
+        return (await this.call({ action: 'plan', tenantId, chatId, plan: option.planUid, text: message })).error;
       case 'text':
         return (await this.call({ action: 'text', tenantId, chatId, text: [message, option.text].filter(Boolean).join('\n') })).error;
       case 'url': {

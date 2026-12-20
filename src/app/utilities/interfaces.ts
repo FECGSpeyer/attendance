@@ -561,6 +561,8 @@ export interface FieldSelection {
   needsBeamer?: boolean;
   /** SongBeamer file linked in the Gemeinde App. */
   beamerFile?: BeamerFile;
+  /** Notes for the Technik only (Mischpult, Beamer), edited in the Gemeinde App and the new app. */
+  techInfo?: string;
 }
 
 /** SongBeamer file in the Gemeinde App's Mediathek, written by the Gemeinde App. */
