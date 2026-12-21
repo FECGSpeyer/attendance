@@ -123,7 +123,7 @@ Deno.serve(async (req) => {
     let prepared: { personIds: number[]; notice: NoticeFor } | Response;
     switch (type) {
       case 'task_assigned':
-        prepared = await prepareTaskAssigned(admin, tenantId, String(body?.taskId ?? ''));
+        prepared = await prepareTaskAssigned(admin, tenantId, String(body?.taskId ?? ''), body?.personIds);
         break;
       case 'protocol_published':
         prepared = await prepareProtocolPublished(admin, tenantId, Number(body?.attendanceId), body?.pdfUrl);
@@ -151,22 +151,38 @@ Deno.serve(async (req) => {
 
 // ── Payload types ──────────────────────────────────────────────────────────
 
-async function prepareTaskAssigned(admin: SupabaseClient, tenantId: number, taskId: string) {
+// Assigned persons of a task: assignee_ids (several persons), or the single
+// responsible_person_id of rows/databases without that column.
+function taskAssigneeIds(task: { assignee_ids?: unknown; responsible_person_id?: unknown }): number[] {
+  const ids = Array.isArray(task.assignee_ids) ? task.assignee_ids.map(Number).filter((n) => n > 0) : [];
+  if (ids.length > 0) return [...new Set(ids)];
+  const single = Number(task.responsible_person_id);
+  return single > 0 ? [single] : [];
+}
+
+async function prepareTaskAssigned(admin: SupabaseClient, tenantId: number, taskId: string, onlyPersonIds: unknown) {
   if (!taskId) return json({ error: 'Missing taskId' }, 400);
+  // `*` keeps working before and after the assignee_ids column exists.
   const { data: task, error } = await admin
     .from('tasks')
-    .select('id, title, due_date, tenant_id, responsible_person_id, status')
+    .select('*')
     .eq('id', taskId)
     .maybeSingle();
   if (error) throw error;
   if (!task || Number(task.tenant_id) !== tenantId) return json({ error: 'Task not found' }, 404);
-  if (!task.responsible_person_id || task.status === 'completed') {
+  let personIds = taskAssigneeIds(task);
+  // The app sends only the persons that were just added; others already know.
+  if (Array.isArray(onlyPersonIds) && onlyPersonIds.length > 0) {
+    const wanted = new Set(onlyPersonIds.map(Number));
+    personIds = personIds.filter((id) => wanted.has(id));
+  }
+  if (personIds.length === 0 || task.status === 'completed') {
     return { personIds: [], notice: emptyNotice() };
   }
 
   const route = `/tabs/settings/tasks/${task.id}`;
   return {
-    personIds: [Number(task.responsible_person_id)],
+    personIds,
     notice: (lang: Lang) => {
       const due = task.due_date ? t(lang, 'team.dueOn', { date: formatDate(lang, task.due_date) }) : '';
       const title = t(lang, 'team.newTask');
@@ -212,7 +228,7 @@ async function prepareProtocolPublished(admin: SupabaseClient, tenantId: number,
       .in('status', [STATUS_PRESENT, STATUS_LATE, STATUS_LATE_EXCUSED])
       .range(0, 4999),
     admin.from('tasks')
-      .select('responsible_person_id')
+      .select('*')
       .eq('attendance_id', attendanceId)
       .not('responsible_person_id', 'is', null)
       .range(0, 999),
@@ -222,7 +238,7 @@ async function prepareProtocolPublished(admin: SupabaseClient, tenantId: number,
 
   const personIds = [
     ...(present ?? []).map((p: { person_id: number }) => Number(p.person_id)),
-    ...(tasks ?? []).map((t: { responsible_person_id: number }) => Number(t.responsible_person_id)),
+    ...(tasks ?? []).flatMap(taskAssigneeIds),
   ];
 
   const route = `/tabs/attendance/${attendanceId}/protocol`;

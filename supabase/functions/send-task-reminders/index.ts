@@ -2,7 +2,8 @@
 // Deploy: supabase functions deploy send-task-reminders
 // Cron: pg_cron job "send-task-reminders-job", daily 0 6 * * * (UTC)
 //
-// Sends two one-time reminders to the responsible person of a task:
+// Sends two one-time reminders to every assigned person of a task
+// (assignee_ids, or responsible_person_id where that column is missing):
 //  - 2 days before the due date (reminder_sent)
 //  - once the task is overdue (overdue_reminder_sent)
 // Changing the due date resets both flags (DB trigger tasks_set_completed_at).
@@ -18,6 +19,14 @@ interface Task {
   due_date: string;
   tenant_id: number;
   responsible_person_id: number | null;
+  assignee_ids?: number[] | null;
+}
+
+// `*` in the selects keeps working before and after assignee_ids exists.
+function assigneeIds(task: Task): number[] {
+  const ids = Array.isArray(task.assignee_ids) ? task.assignee_ids.map(Number).filter((n) => n > 0) : [];
+  if (ids.length > 0) return [...new Set(ids)];
+  return task.responsible_person_id ? [Number(task.responsible_person_id)] : [];
 }
 
 interface Player {
@@ -65,7 +74,7 @@ Deno.serve(async (req) => {
     // 1a. Tasks due in 2 days, not completed, not yet reminded, with responsible person
     const { data: dueTasks, error: dueError } = await supabase
       .from('tasks')
-      .select('id, title, due_date, tenant_id, responsible_person_id')
+      .select('*')
       .eq('due_date', targetDate)
       .eq('reminder_sent', false)
       .neq('status', 'completed')
@@ -80,7 +89,7 @@ Deno.serve(async (req) => {
     // 1b. Overdue tasks (due before today), not completed, not yet reminded about being overdue
     const { data: overdueTasks, error: overdueError } = await supabase
       .from('tasks')
-      .select('id, title, due_date, tenant_id, responsible_person_id')
+      .select('*')
       .lt('due_date', today)
       .eq('overdue_reminder_sent', false)
       .neq('status', 'completed')
@@ -107,7 +116,7 @@ Deno.serve(async (req) => {
     console.log(`[send-task-reminders] found ${dueTasks?.length ?? 0} tasks due in 2 days, ${overdueTasks?.length ?? 0} overdue`);
 
     // 2. Get appIds for responsible persons
-    const responsibleIds = [...new Set(jobs.map(j => j.task.responsible_person_id!))];
+    const responsibleIds = [...new Set(jobs.flatMap(j => assigneeIds(j.task)))];
     const { data: players, error: playersError } = await supabase
       .from('player')
       .select('id, appId, tenantId')
@@ -153,8 +162,12 @@ Deno.serve(async (req) => {
 
     // 4. Process each task
     for (const { task, kind } of jobs) {
-      const sent = await sendReminder(supabase, telegramBotToken, task, kind, playerMap, notifMap);
-      if (sent) totalReminders++;
+      let sent = false;
+      for (const personId of assigneeIds(task)) {
+        const ok = await sendReminder(supabase, telegramBotToken, task, personId, kind, playerMap, notifMap);
+        if (ok) totalReminders++;
+        sent = sent || ok;
+      }
       // One-time reminder: mark it handled, also when nobody can be reached
       // (otherwise overdue tasks would be checked again every 5 minutes forever).
       if (sent || kind === 'overdue') {
@@ -180,11 +193,12 @@ async function sendReminder(
   supabase: SupabaseClient,
   telegramBotToken: string,
   task: Task,
+  personId: number,
   kind: ReminderKind,
   playerMap: Map<number, Player>,
   notifMap: Map<string, NotificationConfig>,
 ): Promise<boolean> {
-  const player = task.responsible_person_id ? playerMap.get(task.responsible_person_id) : null;
+  const player = playerMap.get(personId);
   if (!player) return false;
 
   const notifConfig = notifMap.get(player.appId);
