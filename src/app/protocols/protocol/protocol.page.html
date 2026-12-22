@@ -16,6 +16,11 @@
         <ion-button (click)="sharePdf()" [attr.aria-label]="'protocol.sharePdf' | transloco" [attr.title]="'protocol.sharePdf' | transloco">
           <ion-icon slot="icon-only" name="share-outline"></ion-icon>
         </ion-button>
+        @if (hasPrinter) {
+          <ion-button (click)="sharePdf(true)" [attr.aria-label]="'gemeindeAppPrint.action' | transloco" [attr.title]="'gemeindeAppPrint.action' | transloco">
+            <ion-icon slot="icon-only" name="print-outline"></ion-icon>
+          </ion-button>
+        }
       }
     </ion-buttons>
   </ion-toolbar>
@@ -451,6 +456,12 @@
       <ion-icon slot="start" name="share-outline"></ion-icon>
       {{ 'protocol.sharePdf' | transloco }}
     </ion-button>
+    @if (hasPrinter) {
+      <ion-button expand="block" fill="outline" class="share-button" (click)="sharePdf(true)">
+        <ion-icon slot="start" name="print-outline"></ion-icon>
+        {{ 'gemeindeAppPrint.action' | transloco }}
+      </ion-button>
+    }
   </div>
 </ng-template>
 

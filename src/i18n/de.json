@@ -1887,6 +1887,7 @@
     "songCategories": "Werk-Kategorien",
     "copyLink": "Link kopieren",
     "catalogPdf": "Werkverzeichnis als PDF",
+    "catalogPrint": "Werkverzeichnis drucken",
     "noCategories": "Es wurden noch keine Kategorien angelegt.",
     "groupDirectory": "Gruppenverzeichnis",
     "onlyGroupsWithFiles": "Es werden nur Gruppen angezeigt, für die Dateien vorhanden sind.",

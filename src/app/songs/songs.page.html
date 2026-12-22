@@ -52,6 +52,12 @@
               <ion-icon slot="start" name="document-text-outline" size="small"></ion-icon>
               <ion-label>{{ 'songs.catalogPdf' | transloco }}</ion-label>
             </ion-item>
+            @if (hasPrinter) {
+              <ion-item button detail="false" lines="none" (click)="exportSongsPdf(songsMenuPopover, true)">
+                <ion-icon slot="start" name="print-outline" size="small"></ion-icon>
+                <ion-label>{{ 'songs.catalogPrint' | transloco }}</ion-label>
+              </ion-item>
+            }
           </ion-list>
         </ng-template>
       </ion-popover>

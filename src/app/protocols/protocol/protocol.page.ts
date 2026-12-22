@@ -6,6 +6,7 @@ import {
   OnInit,
   QueryList,
   ViewChildren,
+  inject,
 } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { AlertController, ModalController } from '@ionic/angular/lazy';
@@ -14,6 +15,8 @@ import dayjs from 'dayjs';
 import 'dayjs/locale/de';
 import { TiptapEditorComponent } from 'src/app/shared/tiptap-editor/tiptap-editor.component';
 import { DbService } from 'src/app/services/db.service';
+import { GemeindeAppPrintService } from 'src/app/services/gemeinde-app-print/gemeinde-app-print.service';
+import { PrintService } from 'src/app/services/print/print.service';
 import {
   AgendaItem,
   Attendance,
@@ -176,6 +179,10 @@ export class ProtocolPage implements OnInit, OnDestroy {
   private mediaListener = (e: MediaQueryListEvent) => this.onLayoutChange(e.matches);
   private isActivePage = false;
   private lastErrorToast = 0;
+  private printService = inject(PrintService);
+  private gemeindeAppPrint = inject(GemeindeAppPrintService);
+  /** Is there a printer of the Gemeinde App for this user? */
+  hasPrinter = false;
 
   constructor(
     private db: DbService,
@@ -188,6 +195,7 @@ export class ProtocolPage implements OnInit, OnDestroy {
   // ── Lifecycle ────────────────────────────────────────────
 
   async ngOnInit() {
+    void this.gemeindeAppPrint.printers().then(p => { this.hasPrinter = p.length > 0; });
     this.attendanceId = Number(this.route.snapshot.params['attendanceId'] ?? this.route.snapshot.paramMap.get('attendanceId'));
     this.isLeader = this.db.isTeamLeader();
     if (typeof window !== 'undefined' && window.matchMedia) {
@@ -1008,7 +1016,7 @@ export class ProtocolPage implements OnInit, OnDestroy {
     };
   }
 
-  async sharePdf() {
+  async sharePdf(print = false) {
     const loading = await Utils.getLoadingElement();
     await loading.present();
     try {
@@ -1017,7 +1025,11 @@ export class ProtocolPage implements OnInit, OnDestroy {
       const date = this.attendance?.date ? dayjs(this.attendance.date).format('YYYY-MM-DD') : '';
       const name = translate('protocol.fileName', { title: this.title, date }).trim().replace(/[\\/:*?"<>|]+/g, '-');
       await loading.dismiss();
-      await Utils.downloadFileNative(blob, `${name}.pdf`);
+      if (print) {
+        await this.printService.printBlob(blob, `${name}.pdf`);
+      } else {
+        await Utils.downloadFileNative(blob, `${name}.pdf`);
+      }
     } catch (error) {
       console.error('Protocol PDF error:', error);
       await loading.dismiss();

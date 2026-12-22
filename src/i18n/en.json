@@ -1887,6 +1887,7 @@
     "songCategories": "Piece categories",
     "copyLink": "Copy link",
     "catalogPdf": "Catalog of pieces as PDF",
+    "catalogPrint": "Print catalog of pieces",
     "noCategories": "No categories have been created yet.",
     "groupDirectory": "Group directory",
     "onlyGroupsWithFiles": "Only groups with files are shown.",

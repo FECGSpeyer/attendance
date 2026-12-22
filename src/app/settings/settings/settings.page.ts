@@ -1,10 +1,12 @@
-import { Component, ElementRef, OnDestroy, OnInit, ViewChild, effect } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild, effect, inject } from '@angular/core';
 import { ActionSheetButton, ActionSheetController, AlertController, IonItemSliding, IonModal, IonRouterOutlet, isPlatform, ModalController } from '@ionic/angular/lazy';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { ExportPage } from 'src/app/export/export.page';
 import { HistoryPage } from 'src/app/history/history.page';
 import { PersonPage } from 'src/app/people/person/person.page';
+import { GemeindeAppPrintService } from 'src/app/services/gemeinde-app-print/gemeinde-app-print.service';
+import { PrintService } from 'src/app/services/print/print.service';
 import { PlanningPage } from 'src/app/planning/planning.page';
 import { DbService } from 'src/app/services/db.service';
 import { TeamsService } from 'src/app/services/teams/teams.service';
@@ -72,6 +74,9 @@ export class SettingsPage implements OnInit, OnDestroy {
   public fieldTypes = FieldType;
   public languages = ENABLED_LANGUAGES.map(value => ({ value, label: LANGUAGE_NAMES[value] }));
   public language: string = '';
+
+  private printService = inject(PrintService);
+  private gemeindeAppPrint = inject(GemeindeAppPrintService);
 
   constructor(
     public db: DbService,
@@ -565,6 +570,12 @@ export class SettingsPage implements OnInit, OnDestroy {
 
   async generateVorkursCertificates(): Promise<void> {
     const groups = this.db.groups();
+    const hasPrinter = (await this.gemeindeAppPrint.printers()).length > 0;
+    const chosen = (selectedGroupIds: number[]): boolean => {
+      if (selectedGroupIds?.length) { return true; }
+      Utils.showToast(translate('settings.selectOneGroup'), 'warning');
+      return false;
+    };
 
     const alert = await this.alertController.create({
       header: translate('settings.selectGroups'),
@@ -581,33 +592,47 @@ export class SettingsPage implements OnInit, OnDestroy {
       }, {
         text: translate('settings.generate'),
         handler: async (selectedGroupIds: number[]) => {
-          if (!selectedGroupIds?.length) {
-            Utils.showToast(translate('settings.selectOneGroup'), 'warning');
-            return false;
-          }
-          const loading = await Utils.getLoadingElement(9999, translate('settings.creatingCertificates'));
-          await loading.present();
-          try {
-            const players = await this.db.getPlayers(true);
-            const filtered = players.filter(p =>
-              !p.left && !p.paused && !p.pending &&
-              selectedGroupIds.includes(p.instrument)
-            );
-            if (!filtered.length) {
-              Utils.showToast(translate('settings.noPersonsInGroups'), 'warning');
-              return;
-            }
-            await Utils.generateVorkursCertificates(filtered);
-          } catch {
-            Utils.showToast(translate('settings.certificatesFailed'), 'danger');
-          } finally {
-            await loading.dismiss();
-          }
+          if (!chosen(selectedGroupIds)) { return false; }
+          await this.createCertificates(selectedGroupIds, false);
         },
-      }],
+      }, ...(hasPrinter ? [{
+        text: translate('gemeindeAppPrint.action'),
+        handler: (selectedGroupIds: number[]) => {
+          if (!chosen(selectedGroupIds)) { return false; }
+          // Not awaited: the alert closes before the print window opens
+          void this.createCertificates(selectedGroupIds, true);
+        },
+      }] : [])],
     });
 
     await alert.present();
+  }
+
+  private async createCertificates(groupIds: number[], print: boolean): Promise<void> {
+    const loading = await Utils.getLoadingElement(9999, translate('settings.creatingCertificates'));
+    await loading.present();
+    try {
+      const players = await this.db.getPlayers(true);
+      const filtered = players.filter(p =>
+        !p.left && !p.paused && !p.pending &&
+        groupIds.includes(p.instrument)
+      );
+      if (!filtered.length) {
+        Utils.showToast(translate('settings.noPersonsInGroups'), 'warning');
+        return;
+      }
+      await Utils.generateVorkursCertificates(filtered, undefined, print
+        ? async (blob, fileName) => {
+          // The loading window would cover the print window
+          await loading.dismiss();
+          await this.printService.printBlob(blob, fileName);
+        }
+        : undefined);
+    } catch {
+      Utils.showToast(translate('settings.certificatesFailed'), 'danger');
+    } finally {
+      await loading.dismiss();
+    }
   }
 
   async openAdminsAlert() {

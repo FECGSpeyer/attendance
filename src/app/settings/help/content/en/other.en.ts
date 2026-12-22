@@ -218,7 +218,7 @@ Background playback and lock screen controls need a current version of the app. 
   },
   'other-print': {
     title: 'Printing sheet music and files',
-    keywords: ['print', 'printout', 'printer', 'airprint', 'print sheet music', 'print pdf', 'music folder', 'gemeinde app', 'church printer', 'favourite printer', 'print service plan', 'speyer', 'schwegenheim'],
+    keywords: ['print', 'printout', 'printer', 'airprint', 'print sheet music', 'print pdf', 'music folder', 'gemeinde app', 'church printer', 'favourite printer', 'print service plan', 'print list', 'print member list', 'print minutes', 'print certificates', 'speyer', 'schwegenheim'],
     body: `There is a printer icon in several places, e.g. at a [[Piece|piece]] (file menu), at the current pieces, in the group directory and in "My attendance" at the current pieces. All print buttons work the same way:
 
 - **In the app (iOS/Android):** The device's print dialog opens, where you choose the printer and pages.
@@ -231,6 +231,7 @@ If several files are printed, Attendix combines them into one PDF.
 If a printer is shared with you in the Gemeinde App, the print window of Attendix opens first. Your role in Attendix does not matter for this. You choose the printer, copies, pages and, if the printer supports it, double-sided, colour and paper tray. "Other printer (AirPrint …)" takes you to the usual print dialog.
 
 - **Service plans:** "Print on a church printer" at the share button, when viewing and when editing; in the list of ORG service plans via the printer icon. You choose A4 or 2 × A5.
+- **Lists and other exports:** "Print on a church printer" is also available in the export (PDF format), for the sectional rehearsal plan, in the minutes and for the pre-course certificates; in the pieces menu it is called "Print catalog of pieces".
 - **Favourite printer:** Tap the star next to a printer. It is then already selected next time, also in the Gemeinde App.
 - **"On site only":** These printers only print from the church Wi-Fi.
 - You see the status of your jobs in the Gemeinde App under "Drucken".
