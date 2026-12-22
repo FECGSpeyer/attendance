@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "4.19.57",
+      "date": "22.12.2026",
+      "changes": [
+        "📄 Kalender-Abo: Unter dem Ablaufplan in den Termin-Details steht jetzt der Link „Ablaufplan als PDF“. Antippen öffnet den Plan direkt als PDF, bei mehrtägigen Terminen alle Tage in einer Datei.",
+        "🐛 Kalender-Abo: Unveröffentlichte Ablaufpläne aus der Gemeinde App stehen nicht mehr in den Termin-Details."
+      ]
+    },
+    {
       "version": "4.19.56",
       "date": "22.12.2026",
       "changes": [

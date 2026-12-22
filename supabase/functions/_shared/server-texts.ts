@@ -194,6 +194,7 @@ const de: Texts = {
   'ical.status.5': 'Verspätet entschuldigt',
   'ical.pleaseConfirm': 'bitte bestätigen',
   'ical.enterAttendance': 'Bitte Anwesenheit eintragen',
+  'ical.planPdf': 'Ablaufplan als PDF',
   // Automatische Nachrichten (send-auto-messages, attendance-response)
   'auto.sender': 'Automatisch: {rule}',
   'auto.tpl.absent.title': 'Wir haben dich vermisst, {vorname}',
@@ -409,6 +410,7 @@ const en: Texts = {
   'ical.status.5': 'Late, excused',
   'ical.pleaseConfirm': 'please confirm',
   'ical.enterAttendance': 'Please enter your attendance',
+  'ical.planPdf': 'Run sheet as PDF',
   // Auto messages (send-auto-messages, attendance-response)
   'auto.sender': 'Automatic: {rule}',
   'auto.tpl.absent.title': 'We missed you, {vorname}',

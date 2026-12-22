@@ -13,6 +13,8 @@ import { PUBLIC_BRANDINGS } from '../public-planning/public-planning-templates';
 import { getSupabase } from '../services/base/supabase';
 import { translate } from '@jsverse/transloco';
 import { isPlanPublished } from '../utilities/plan-published';
+import { environment } from 'src/environments/environment';
+import { Capacitor } from '@capacitor/core';
 
 @Component({
   selector: 'app-shared-plan',
@@ -61,6 +63,17 @@ export class SharedPlanPage implements OnInit, OnDestroy {
     const id = params.get('id');
     const key = params.get('key');
     const editKey = params.get('edit');
+
+    // Link from the calendar subscription (ical-tenant): signed, read-only, opens the PDF directly.
+    const calId = params.get('cal');
+    if (calId) {
+      await this.loadCalendarPlan(calId, params.get('sig') ?? '');
+      if (!this.notFound && params.get('pdf') === '1') {
+        await this.openCalendarPdf();
+      }
+      this.loading = false;
+      return;
+    }
 
     if (!key) {
       this.notFound = true;
@@ -137,6 +150,55 @@ export class SharedPlanPage implements OnInit, OnDestroy {
     this.planIndex = index;
     this.applyAttendancePlan();
     if (this.isLiveNow()) { this.toggleLive(); }
+  }
+
+  /** Plan of a Termin from the calendar link; the iCal function checks the signature. */
+  private async loadCalendarPlan(id: string, sig: string) {
+    try {
+      const res = await fetch(`${environment.apiUrl}/functions/v1/ical-tenant?planId=${encodeURIComponent(id)}&sig=${encodeURIComponent(sig)}`);
+      if (!res.ok) {
+        this.notFound = true;
+        return;
+      }
+      const data = await res.json();
+      this.attendanceId = data.id;
+      this.attendanceDate = data.date;
+      this.attData = data as Partial<Attendance>;
+      const plans = allPlans(this.attData);
+      if (plans.length > 1) {
+        this.planLabels = plans.map((_, i) => planLabel(this.attData, i, plans));
+        this.planIndex = todayPlanIndex(this.attData);
+        this.todayIndex = planDate(this.attData, this.planIndex, plans).isSame(dayjs(), 'day') ? this.planIndex : -1;
+      }
+      this.applyAttendancePlan();
+    } catch {
+      this.notFound = true;
+    }
+  }
+
+  /**
+   * Shows all Ablaufpläne of the Termin as one PDF in the browser. Navigating to
+   * the blob works without a tap (unlike the share sheet); if it fails the plan
+   * stays visible with its export button.
+   */
+  private async openCalendarPdf() {
+    try {
+      const plans = allPlans(this.attData);
+      const { blob, name } = await Utils.exportAttendancePlans({
+        attendance: this.attData,
+        indexes: plans.map((_, i) => i),
+        asBlob: true,
+      });
+      if (!blob) { return; }
+      if (Capacitor.isNativePlatform()) {
+        // In the app the link opens this page: hand the PDF to the system viewer.
+        await Utils.downloadFileNative(blob, `${name}.pdf`);
+      } else {
+        window.location.replace(URL.createObjectURL(blob));
+      }
+    } catch {
+      // Keep the plan view.
+    }
   }
 
   private async loadSharedPlan(key: string, editKey: string | null) {

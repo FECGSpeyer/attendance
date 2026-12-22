@@ -14,6 +14,64 @@ const CORS_HEADERS = {
 
 const CANCELLED_STATUSES = [2, 4, 5];
 
+// Public viewer that opens the Ablaufplan of a Termin as PDF (shared-plan page, ?cal&sig&pdf=1).
+const PLAN_VIEWER_URL = 'https://attendix.de/plan';
+
+/**
+ * Signature for the Ablaufplan link in the calendar. The link carries no share
+ * key, so it neither depends on nor changes the Termin's share link; only this
+ * function can make a valid signature (keyed with the service role key).
+ */
+let planKey: Promise<CryptoKey> | null = null;
+
+async function planSignature(attendanceId: number): Promise<string> {
+  planKey ??= crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const key = await planKey;
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`ical-plan:${attendanceId}`)));
+  return btoa(String.fromCharCode(...mac.slice(0, 12))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function isPublishedPlan(plan: any): boolean {
+  return !!plan && plan.unpublished !== true && Array.isArray(plan.fields) && plan.fields.length > 0;
+}
+
+/** Plan data for the PDF link (?planId&sig): only what the viewer needs to render the Ablaufplan. */
+async function servePlan(planId: string, sig: string): Promise<Response> {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' },
+  });
+  const id = Number(planId);
+  if (!Number.isInteger(id) || id <= 0 || sig !== await planSignature(id)) {
+    return json({ error: 'not_found' }, 404);
+  }
+  const { data } = await supabase
+    .from('attendance')
+    .select('id, date, duration_days, plan, extra_plans, typeInfo, attendanceType:type_id(name)')
+    .eq('id', id)
+    .eq('archived', false)
+    .maybeSingle();
+  const row = data as any;
+  if (!row || !isPublishedPlan(row.plan)) {
+    return json({ error: 'not_found' }, 404);
+  }
+  const extraPlans = Array.isArray(row.extra_plans) ? row.extra_plans.filter(isPublishedPlan) : null;
+  return json({
+    id: row.id,
+    date: row.date,
+    duration_days: row.duration_days,
+    typeInfo: row.typeInfo || row.attendanceType?.name || '',
+    plan: row.plan,
+    extra_plans: extraPlans?.length ? extraPlans : null,
+  });
+}
+
 // Status shown in the title of personal feeds (server-texts ical.status.N).
 const STATUS_WITH_LABEL = [1, 2, 3, 4, 5];
 
@@ -69,7 +127,8 @@ function icalLine(prop: string, value: string): string {
 }
 
 function buildPlanDescription(plan: any): string {
-  if (!plan) return '';
+  // Unveröffentlichte Pläne (Gemeinde App) stehen nicht im Kalender.
+  if (!plan || plan.unpublished === true) return '';
   const lines: string[] = [];
   if (plan.title) lines.push(plan.title);
 
@@ -110,6 +169,11 @@ Deno.serve(async (req: Request) => {
   }
 
   const url = new URL(req.url);
+  const planId = url.searchParams.get('planId');
+  if (planId) {
+    return servePlan(planId, url.searchParams.get('sig') ?? '');
+  }
+
   const tenantId = url.searchParams.get('tenantId');
   if (!tenantId) {
     return new Response('Missing tenantId', { status: 400, headers: CORS_HEADERS });
@@ -247,7 +311,13 @@ Deno.serve(async (req: Request) => {
     }
 
     // DESCRIPTION — plan title + programme fields
-    const description = buildPlanDescription(ev.plan);
+    let description = buildPlanDescription(ev.plan);
+    if (isPublishedPlan(ev.plan)) {
+      // Link to the Ablaufplan as PDF; calendars show it as a tappable link.
+      const pdfUrl = `${PLAN_VIEWER_URL}?cal=${ev.id}&sig=${await planSignature(ev.id)}&pdf=1`;
+      description += `\\n\\n${escapeIcal(t(lang, 'ical.planPdf'))}: ${pdfUrl}`;
+      lines.push(icalLine('URL', pdfUrl));
+    }
     if (description) {
       lines.push(icalLine('DESCRIPTION', description));
     }
