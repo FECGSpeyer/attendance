@@ -4,7 +4,7 @@ import { IonicModule, ModalController } from '@ionic/angular/lazy';
 import { TranslocoModule } from '@jsverse/transloco';
 
 export type PlanShareScope = 'one' | 'all';
-export type PlanShareAction = 'pdf' | 'pdf2x' | 'telegram' | 'telegram2x' | 'telegramImage' | 'gemeindeapp';
+export type PlanShareAction = 'pdf' | 'pdf2x' | 'telegram' | 'telegram2x' | 'telegramImage' | 'gemeindeapp' | 'print';
 
 export interface PlanShareChoice {
   scope: PlanShareScope;
@@ -29,6 +29,9 @@ export class PlanShareSheetComponent {
   /** Leaders of a group linked with the Gemeinde App (FECG): "In die Gemeinde App senden". */
   @Input() hasGemeindeApp = false;
 
+  /** The user has a printer in the Gemeinde App. */
+  @Input() hasPrinter = false;
+
   scope: PlanShareScope = 'one';
 
   constructor(private modalController: ModalController) {}
@@ -44,13 +47,14 @@ export class PlanShareSheetComponent {
 
 export async function openPlanShareSheet(
   modalController: ModalController,
-  props: { currentLabel: string; planCount: number; hasChatId: boolean; hasGemeindeApp?: boolean },
+  props: { currentLabel: string; planCount: number; hasChatId: boolean; hasGemeindeApp?: boolean; hasPrinter?: boolean },
 ): Promise<PlanShareChoice | null> {
+  const height = props.hasChatId || props.hasGemeindeApp || props.hasPrinter ? 0.75 : 0.5;
   const modal = await modalController.create({
     component: PlanShareSheetComponent,
     componentProps: props,
-    breakpoints: [0, props.hasChatId || props.hasGemeindeApp ? 0.75 : 0.5, 1],
-    initialBreakpoint: props.hasChatId || props.hasGemeindeApp ? 0.75 : 0.5,
+    breakpoints: [0, height, 1],
+    initialBreakpoint: height,
   });
   await modal.present();
   const { data, role } = await modal.onWillDismiss();

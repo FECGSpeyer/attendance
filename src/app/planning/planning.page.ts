@@ -15,6 +15,7 @@ import { AgendaPickerComponent } from '../agenda-items/agenda-picker/agenda-pick
 import { allPlans, dayOptions, isMultiDay, nextFreeDay, planDay, planLabel, planSubtitle, splitPlans } from '../utilities/plan-days';
 import { blockTemplateFrom, childrenOf, cloneBlock, groupDuration, isGroupHead, lastIndexOfGroup, moveRow, newGroupHead, normalizeGroups } from '../utilities/plan-groups';
 import { translate } from '@jsverse/transloco';
+import { GemeindeAppPrintService } from '../services/gemeinde-app-print/gemeinde-app-print.service';
 import { GemeindeAppChatService, canSendToGemeindeApp } from '../services/gemeinde-app-chat/gemeinde-app-chat.service';
 import { beamerActive, ensureFieldUids, gemeindeAppLinked, needsBeamer } from '../utilities/plan-beamer';
 import { mergeRemoteRows } from '../utilities/plan-remote-merge';
@@ -235,6 +236,7 @@ export class PlanningPage implements OnInit, OnDestroy {
   }
 
   private gemeindeAppChat = inject(GemeindeAppChatService);
+  private gemeindeAppPrint = inject(GemeindeAppPrintService);
 
   constructor(
     private modalController: ModalController,
@@ -408,6 +410,16 @@ export class PlanningPage implements OnInit, OnDestroy {
       dateLabel: this.currentPlanSubtitle(),
     }, planningTitle);
     return { blob, name: `${planningTitle.replace('(', '').replace(')', '')}_${name}${sideBySide ? '_2x' : ''}` };
+  }
+
+  /** The plan as it stands in the editor on a church printer of the Gemeinde App. */
+  private async printPlan(): Promise<void> {
+    if (!this.validate()) {
+      return;
+    }
+    const date = this.attendance ? this.attendances.find((att: Attendance) => att.id === this.attendance)?.date : undefined;
+    await this.gemeindeAppPrint.openPlan(this.getEffectivePlanTitle(), this.gemeindeAppChat.dateLabel(date),
+      sideBySide => async () => (await this.buildPlanBlob(false, sideBySide)).blob);
   }
 
   /** "In die Gemeinde App senden" (FECG): the plan as PDF, PDF A5 or image into a chat. */
@@ -1152,6 +1164,12 @@ export class PlanningPage implements OnInit, OnDestroy {
         buttons.push({
           text: translate('attendance.telegramImage'),
           handler: () => this.send(true)
+        });
+      }
+      if ((await this.gemeindeAppPrint.printers()).length) {
+        buttons.push({
+          text: translate('gemeindeAppPrint.action'),
+          handler: () => { void this.printPlan(); }
         });
       }
       if (this.canSendToGemeindeApp) {

@@ -30,6 +30,7 @@ import { TrackingEvent, TrackingService } from 'src/app/services/tracking/tracki
 import { OfflineQueueService } from 'src/app/services/offline-queue/offline-queue.service';
 import { allPlans, planDate, planLabel, todayPlanIndex } from 'src/app/utilities/plan-days';
 import { isPlanPublished } from 'src/app/utilities/plan-published';
+import { GemeindeAppPrintService } from 'src/app/services/gemeinde-app-print/gemeinde-app-print.service';
 import { openPlanShareSheet } from 'src/app/planning/plan-share-sheet/plan-share-sheet.component';
 import { DutyAssignModalComponent, DutyCandidate } from 'src/app/duty/duty-assign-modal/duty-assign-modal.component';
 import { dutyFill, dutyFillColor, dutyRequired, dutyStateAfterStatus, isCancelled, isDutyType, matchingUnavailability, occupiesDuty } from 'src/app/utilities/duty';
@@ -242,6 +243,7 @@ export class AttendancePage implements OnInit, OnDestroy {
     private tracking: TrackingService,
     public offlineQueue: OfflineQueueService,
     private gemeindeAppChat: GemeindeAppChatService,
+    private gemeindeAppPrint: GemeindeAppPrintService,
   ) {
     // Watch for cross-tenant switches. Ionic keeps each tab's stack alive, so
     // a tenant change made from the settings tab doesn't tear this page
@@ -1400,17 +1402,20 @@ export class AttendancePage implements OnInit, OnDestroy {
 
   async sharePlan() {
     const labels = this.planLabels;
+    const hasPrinter = (await this.gemeindeAppPrint.printers()).length > 0;
     if (labels.length) {
       const choice = await openPlanShareSheet(this.modalController, {
         currentLabel: labels[this.planIndex],
         planCount: labels.length,
         hasChatId: Boolean(this.db.tenantUser()?.telegram_chat_id),
         hasGemeindeApp: this.canSendToGemeindeApp,
+        hasPrinter,
       });
       if (!choice) { return; }
       const all = choice.scope === 'all';
       switch (choice.action) {
         case 'gemeindeapp': return this.openGemeindeApp(all, false);
+        case 'print': return this.printPlan(all);
         case 'pdf': return this.exportPlan(false, all);
         case 'pdf2x': return this.exportPlan(true, all);
         case 'telegram': return this.send(false, false, all);
@@ -1422,6 +1427,11 @@ export class AttendancePage implements OnInit, OnDestroy {
     const sheet = await this.actionSheetController.create({
       header: translate('attendance.shareRunSheet'),
       buttons: [
+        ...(hasPrinter ? [{
+          text: translate('gemeindeAppPrint.action'),
+          icon: 'print-outline',
+          handler: () => { void this.printPlan(false); },
+        }] : []),
         {
           text: translate('attendance.exportPdf'),
           icon: 'document-outline',
@@ -1502,6 +1512,13 @@ export class AttendancePage implements OnInit, OnDestroy {
   /** Termin ⋮ "In die Gemeinde App senden": the attendance card, or the plan as PDF/image. */
   async sendToGemeindeApp(): Promise<void> {
     await this.openGemeindeApp(false, true);
+  }
+
+  /** The plan (this one or all) on a church printer of the Gemeinde App. */
+  private async printPlan(all: boolean): Promise<void> {
+    const build = (sideBySide: boolean) => async () => (await this.buildPlanFile(false, sideBySide, all))?.blob;
+    const type = this.db.attendanceTypes().find(t => t.id === this.attendance.type_id);
+    await this.gemeindeAppPrint.openPlan(Utils.getPlanningTitle(type, this.attendance.typeInfo), this.gemeindeAppChat.dateLabel(this.attendance.date), build);
   }
 
   /** The plan (this one or all) into a Gemeinde App chat; with the card from the Termin menu. */

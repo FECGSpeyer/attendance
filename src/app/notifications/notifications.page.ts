@@ -11,7 +11,7 @@ import { NotificationConfig } from 'src/app/utilities/interfaces';
 import { translate } from '@jsverse/transloco';
 import { Utils } from 'src/app/utilities/Utils';
 import { parseTelegramLinkUrl } from 'src/app/utilities/telegram-link';
-import { GemeindeAppChatService, canSendToGemeindeApp } from 'src/app/services/gemeinde-app-chat/gemeinde-app-chat.service';
+import { GemeindeAppChatService } from 'src/app/services/gemeinde-app-chat/gemeinde-app-chat.service';
 
 /** How long "Verbinden" waits for the bot before it gives up (same as the new app). */
 const TELEGRAM_LINK_TIMEOUT_MS = 15000;
@@ -54,7 +54,7 @@ export class NotificationsPage implements OnInit, OnDestroy {
   async ngOnInit() {
     this.notificationConfig = await this.db.getNotifcationConfig(this.db.tenantUser().userId);
     this.isAdmin = this.db.tenantUser().role === Role.ADMIN || this.db.tenantUser().role === Role.RESPONSIBLE;
-    if (this.canSendToGemeindeApp) {
+    if (this.gemeindeAppLinked) {
       void this.gemeindeAppChat.connectStatus(this.db.tenant().id).then(s => { this.gemeindeAppName = s.linked ? (s.name ?? '') : null; });
     }
 
@@ -78,8 +78,9 @@ export class NotificationsPage implements OnInit, OnDestroy {
     this.db.updateNotificationConfig(this.notificationConfig);
   }
 
-  get canSendToGemeindeApp(): boolean {
-    return canSendToGemeindeApp(this.db.organisation(), this.db.tenantUser()?.role);
+  /** For everyone in a linked organisation: leaders send into chats, all may print. */
+  get gemeindeAppLinked(): boolean {
+    return !!this.db.organisation()?.fecg_link_enabled;
   }
 
   async connectGemeindeApp() {
