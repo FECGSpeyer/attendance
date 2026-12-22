@@ -1,6 +1,15 @@
 {
   "versions": [
     {
+      "version": "4.19.54",
+      "date": "22.12.2026",
+      "changes": [
+        "✨ Problemfall-Regeln: neuer Zeitraum \"Seit dem letzten Termin einer Art\" (z. B. seit dem letzten Vortrag). Die Zählung beginnt danach automatisch neu.",
+        "⚡ Nach dem Speichern der Regeln werden die Problemfälle sofort und nur für die eigene Gruppe neu berechnet.",
+        "💄 Allgemeine Einstellungen: Der Speichern-Button verdeckt am Ende der Seite keinen Text mehr."
+      ]
+    },
+    {
       "version": "4.19.53",
       "date": "20.12.2026",
       "changes": [

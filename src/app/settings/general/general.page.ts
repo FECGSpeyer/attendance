@@ -8,6 +8,8 @@ import { AttendanceType, CriticalRule, Tenant, CriticalRuleOperator, CriticalRul
 import { Utils } from 'src/app/utilities/Utils';
 import { translate } from '@jsverse/transloco';
 
+const SINCE_TYPE_PERIOD = 'since_type';
+
 @Component({
   selector: 'app-general',
   templateUrl: './general.page.html',
@@ -88,6 +90,8 @@ export class GeneralPage implements OnInit {
   public CriticalRuleThresholdType = CriticalRuleThresholdType;
   public CriticalRuleOperator = CriticalRuleOperator;
   public CriticalRulePeriodType = CriticalRulePeriodType;
+  /** Period choice "Seit dem letzten Termin der Art …" in the new-rule form only; saved as period_type 'all' + since_type_ids. */
+  public readonly SINCE_TYPE = SINCE_TYPE_PERIOD;
 
   // Change tracking
   private originalState = '';
@@ -386,6 +390,14 @@ export class GeneralPage implements OnInit {
     };
   }
 
+  /** Preselects the highlighted Termin types (e.g. Vortrag) for "seit dem letzten …". */
+  onPeriodTypeChange() {
+    const rule = this.newCriticalRule;
+    if ((rule.period_type as string) === SINCE_TYPE_PERIOD && !rule.since_type_ids?.length) {
+      rule.since_type_ids = this.attendanceTypes.filter(t => t.highlight && t.id).map(t => t.id as string);
+    }
+  }
+
   getPeriodTypeName(periodType: CriticalRulePeriodType): string {
     switch (periodType) {
       case CriticalRulePeriodType.DAYS:
@@ -474,7 +486,10 @@ export class GeneralPage implements OnInit {
 
       // Evaluate critical rules for all players after saving
       try {
-        await this.db.getSupabase().functions.invoke('evaluate-critical-rules');
+        // Only this group: much faster than evaluating every group.
+        await this.db.getSupabase().functions.invoke('evaluate-critical-rules', {
+          body: { tenantId: this.db.tenant().id },
+        });
       } catch (e) {
         console.warn('Could not trigger critical rules evaluation:', e);
       }
@@ -586,11 +601,22 @@ export class GeneralPage implements OnInit {
       return;
     }
 
+    const sinceType = (this.newCriticalRule.period_type as string) === SINCE_TYPE_PERIOD;
+    if (sinceType && !this.newCriticalRule.since_type_ids?.length) {
+      Utils.showToast(translate('generalSettings.sinceTypesRequired'), 'danger');
+      return;
+    }
+
     this.newCriticalRule.id = crypto.randomUUID();
 
     // Clean up period_days if not needed
     if (this.newCriticalRule.period_type !== CriticalRulePeriodType.DAYS) {
       delete this.newCriticalRule.period_days;
+    }
+    if (sinceType) {
+      this.newCriticalRule.period_type = CriticalRulePeriodType.ALL_TIME;
+    } else {
+      delete this.newCriticalRule.since_type_ids;
     }
 
     this.criticalRules.push({ ...this.newCriticalRule });
@@ -622,19 +648,26 @@ export class GeneralPage implements OnInit {
       : translate('generalSettings.allTypes');
 
     let periodText: string;
-    switch (rule.period_type) {
-      case CriticalRulePeriodType.DAYS:
-        periodText = `in ${rule.period_days} Tagen`;
-        break;
-      case CriticalRulePeriodType.SEASON:
-        periodText = 'seit Saisonbeginn';
-        break;
-      case CriticalRulePeriodType.ALL_TIME:
-        periodText = 'insgesamt';
-        break;
-      default:
-        // Fallback for legacy rules without period_type
-        periodText = rule.period_days ? `in ${rule.period_days} Tagen` : 'insgesamt';
+    const sinceNames = (rule.since_type_ids ?? []).length > 0
+      ? this.attendanceTypes.filter(t => rule.since_type_ids.includes(t.id)).map(t => t.name).join(', ')
+      : '';
+    if (sinceNames) {
+      periodText = translate('generalSettings.sinceLastTypeText', { types: sinceNames });
+    } else {
+      switch (rule.period_type) {
+        case CriticalRulePeriodType.DAYS:
+          periodText = `in ${rule.period_days} Tagen`;
+          break;
+        case CriticalRulePeriodType.SEASON:
+          periodText = 'seit Saisonbeginn';
+          break;
+        case CriticalRulePeriodType.ALL_TIME:
+          periodText = 'insgesamt';
+          break;
+        default:
+          // Fallback for legacy rules without period_type
+          periodText = rule.period_days ? `in ${rule.period_days} Tagen` : 'insgesamt';
+      }
     }
 
     const thresholdSymbol = rule.threshold_type === CriticalRuleThresholdType.COUNT ? 'x' : '%';

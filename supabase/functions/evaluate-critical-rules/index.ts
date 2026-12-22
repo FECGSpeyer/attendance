@@ -7,6 +7,7 @@ import { sendPushToUser } from '../_shared/send-push.ts'
 import { logNotification } from '../_shared/log-notification.ts'
 import { normalizeLang, t } from '../_shared/i18n.ts'
 import { dropArchived } from '../_shared/archived.ts'
+import { effectiveStart, loadStart, rulePeriodStart, sinceTypeIds } from './period.ts'
 
 // Enums matching the frontend
 enum AttendanceStatus {
@@ -43,6 +44,8 @@ interface CriticalRule {
   threshold_value: number;
   period_type?: CriticalRulePeriodType;
   period_days?: number;
+  /// "Seit dem letzten Termin dieser Art(en)", see period.ts.
+  since_type_ids?: string[] | null;
   operator: CriticalRuleOperator;
 }
 
@@ -97,14 +100,32 @@ Deno.serve(async (req) => {
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
+    // The app calls this right after saving the rules of one group, with
+    // { tenantId }: then only that group is evaluated (a few hundred ms
+    // instead of all groups), and only for its leaders. The daily cron
+    // sends no tenantId and evaluates every group.
+    const body = req.method === 'POST' ? await req.json().catch(() => null) : null;
+    const scopedTenantId = Number(body?.tenantId) > 0 ? Number(body.tenantId) : null;
+    if (scopedTenantId !== null) {
+      const allowed = await isLeaderOf(supabaseUrl, supabase, authHeader, scopedTenantId);
+      if (!allowed) {
+        return new Response(JSON.stringify({ success: false, error: 'Forbidden' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
     const startedAt = Date.now();
-    console.log(`[evaluate-critical-rules] start now=${new Date().toISOString()}`);
+    console.log(`[evaluate-critical-rules] start now=${new Date().toISOString()} tenant=${scopedTenantId ?? 'all'}`);
 
     // 1. Fetch all tenants with critical_rules
-    const { data: tenants, error: tenantsError } = await supabase
+    let tenantsQuery = supabase
       .from('tenants')
       .select('id, critical_rules, seasonStart')
       .not('critical_rules', 'is', null);
+    if (scopedTenantId !== null) tenantsQuery = tenantsQuery.eq('id', scopedTenantId);
+    const { data: tenants, error: tenantsError } = await tenantsQuery;
 
     if (tenantsError) throw tenantsError;
 
@@ -134,27 +155,18 @@ Deno.serve(async (req) => {
         console.warn(`[evaluate-critical-rules] tenant=${tenant.id} player count=${playerCount} approaching the 5000-row range cap; consider raising the cap or switching to RPC`);
       }
 
-      // 3. Calculate the date range we need
-      // For SEASON or ALL_TIME rules, we need to fetch from seasonStart or all time
-      const hasSeasonRule = tenant.critical_rules.some(r => r.period_type === CriticalRulePeriodType.SEASON);
-      const hasAllTimeRule = tenant.critical_rules.some(r => r.period_type === CriticalRulePeriodType.ALL_TIME);
-      const maxPeriodDays = Math.max(...tenant.critical_rules.map(r => r.period_days || 365));
-
-      let startDate: Date;
-      if (hasAllTimeRule) {
-        // Fetch all attendances (use a very old date)
-        startDate = new Date('2000-01-01');
-      } else if (hasSeasonRule && tenant.seasonStart) {
-        // Use season start or max period, whichever is earlier
-        const seasonDate = new Date(tenant.seasonStart);
-        const periodDate = new Date();
-        periodDate.setDate(periodDate.getDate() - maxPeriodDays);
-        startDate = seasonDate < periodDate ? seasonDate : periodDate;
-      } else {
-        startDate = new Date();
-        startDate.setDate(startDate.getDate() - maxPeriodDays);
-      }
+      // 3. Calculate the date range we need: the earliest start of any rule.
       const now = new Date();
+      const sinceStarts = await loadSinceStarts(supabase, tenant.id, tenant.critical_rules, now);
+      const ruleStarts = new Map<string, Date | null>();
+      for (const rule of tenant.critical_rules) {
+        ruleStarts.set(rule.id, rulePeriodStart(rule, {
+          now,
+          seasonStart: tenant.seasonStart,
+          sinceStart: sinceStarts.get(rule.id) ?? null,
+        }));
+      }
+      const startDate = loadStart([...ruleStarts.values()]);
 
       // 4. Fetch all person_attendances for this tenant in the period.
       // Uses an RPC (server-side join + filter) so the result isn't subject
@@ -213,7 +225,8 @@ Deno.serve(async (req) => {
           tenant.critical_rules,
           playerAttendances,
           player.lastSolve,
-          tenant.seasonStart
+          ruleStarts,
+          now
         );
 
         // Only update if status changed
@@ -280,80 +293,98 @@ Deno.serve(async (req) => {
 });
 
 /**
+ * Whether the caller of a { tenantId } request is a leader (admin or
+ * responsible) of that group, or an internal call with the service role key.
+ */
+async function isLeaderOf(
+  supabaseUrl: string,
+  admin: ReturnType<typeof createClient>,
+  authHeader: string | null,
+  tenantId: number
+): Promise<boolean> {
+  if (!authHeader) return false;
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  if (serviceKey && authHeader === `Bearer ${serviceKey}`) return true;
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+  const userClient = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authHeader } } });
+  const { data: userData, error: userErr } = await userClient.auth.getUser();
+  if (userErr || !userData?.user) return false;
+  const { data: membership } = await admin
+    .from('tenantUsers')
+    .select('role')
+    .eq('tenantId', tenantId)
+    .eq('userId', userData.user.id)
+    .in('role', [1, 5]) // ADMIN, RESPONSIBLE
+    .limit(1)
+    .maybeSingle();
+  return !!membership;
+}
+
+/**
+ * Date of the newest past Termin of each "seit dem letzten …" rule's types.
+ */
+async function loadSinceStarts(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: number,
+  rules: CriticalRule[],
+  now: Date
+): Promise<Map<string, Date | null>> {
+  const result = new Map<string, Date | null>();
+  for (const rule of rules) {
+    const typeIds = sinceTypeIds(rule);
+    if (!typeIds) continue;
+    const { data, error } = await supabase
+      .from('attendance')
+      .select('date')
+      .eq('tenantId', tenantId)
+      .in('type_id', typeIds)
+      .lte('date', now.toISOString())
+      .order('date', { ascending: false })
+      .limit(1);
+    if (error) {
+      console.error(`[evaluate-critical-rules] tenant=${tenantId} rule=${rule.id} since lookup failed:`, error);
+    }
+    const date = data?.[0]?.date;
+    result.set(rule.id, date ? new Date(date) : null);
+  }
+  return result;
+}
+
+/**
  * Evaluate all rules for a player's attendances
  */
 function evaluateRules(
   rules: CriticalRule[],
   attendances: PersonAttendance[],
   lastSolve: string | null,
-  seasonStart: string | null
+  ruleStarts: Map<string, Date | null>,
+  now: Date
 ): boolean {
   if (rules.length === 0) return false;
 
   // Separate AND and OR rules
   const andRules = rules.filter(r => r.operator === CriticalRuleOperator.AND);
   const orRules = rules.filter(r => r.operator === CriticalRuleOperator.OR);
+  const evaluate = (rule: CriticalRule) =>
+    evaluateSingleRule(rule, attendances, effectiveStart(ruleStarts.get(rule.id) ?? null, lastSolve), now);
 
-  // Evaluate OR rules: any one matching = critical
-  const orResult = orRules.length > 0
-    ? orRules.some(rule => evaluateSingleRule(rule, attendances, lastSolve, seasonStart))
-    : false;
-
-  // Evaluate AND rules: all must match = critical
-  const andResult = andRules.length > 0
-    ? andRules.every(rule => evaluateSingleRule(rule, attendances, lastSolve, seasonStart))
-    : false;
-
-  // If there are both AND and OR rules, OR takes precedence
-  // (any OR match OR all AND matches)
-  if (orRules.length > 0 && andRules.length > 0) {
-    return orResult || andResult;
-  }
+  // OR rules: any one matching = critical; AND rules: all must match.
+  const orResult = orRules.length > 0 ? orRules.some(evaluate) : false;
+  const andResult = andRules.length > 0 ? andRules.every(evaluate) : false;
 
   return orResult || andResult;
 }
 
 /**
- * Evaluate a single rule against attendances
+ * Evaluate a single rule against attendances after [periodStart] (exclusive,
+ * null = all time).
  */
 function evaluateSingleRule(
   rule: CriticalRule,
   attendances: PersonAttendance[],
-  lastSolve: string | null,
-  seasonStart: string | null
+  periodStart: Date | null,
+  now: Date
 ): boolean {
-  const now = new Date();
-
-  // Determine period start based on period_type
-  let periodStart: Date | null = null;
-
-  switch (rule.period_type) {
-    case CriticalRulePeriodType.DAYS:
-      periodStart = new Date();
-      periodStart.setDate(now.getDate() - (rule.period_days || 30));
-      break;
-    case CriticalRulePeriodType.SEASON:
-      periodStart = seasonStart ? new Date(seasonStart) : null;
-      break;
-    case CriticalRulePeriodType.ALL_TIME:
-      periodStart = null; // No start date filter
-      break;
-    default:
-      // Legacy rules without period_type - use period_days
-      if (rule.period_days) {
-        periodStart = new Date();
-        periodStart.setDate(now.getDate() - rule.period_days);
-      }
-  }
-
-  // Use lastSolve as the effective period start if it's after the rule's period start
-  const lastSolveDate = lastSolve ? new Date(lastSolve) : null;
-  if (lastSolveDate) {
-    if (!periodStart || lastSolveDate > periodStart) {
-      periodStart = lastSolveDate;
-    }
-  }
-
   // Filter attendances by period and attendance type
   const relevantAttendances = attendances.filter(att => {
     const attDate = new Date(att.attendance.date);

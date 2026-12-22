@@ -307,12 +307,26 @@
               <ion-item-group>
                 <ion-item>
                   <ion-select [label]="'generalSettings.periodType' | transloco" [(ngModel)]="newCriticalRule.period_type"
+                    (ionChange)="onPeriodTypeChange()"
                     [helperText]="'generalSettings.periodHelper' | transloco">
                     <ion-select-option [value]="CriticalRulePeriodType.DAYS">{{ 'generalSettings.lastXDays' | transloco }}</ion-select-option>
                     <ion-select-option [value]="CriticalRulePeriodType.SEASON">{{ 'generalSettings.sinceSeason' | transloco }}</ion-select-option>
+                    <ion-select-option [value]="SINCE_TYPE">{{ 'generalSettings.sinceLastType' | transloco }}</ion-select-option>
                     <ion-select-option [value]="CriticalRulePeriodType.ALL_TIME">{{ 'generalSettings.allTime' | transloco }}</ion-select-option>
                   </ion-select>
                 </ion-item>
+                @if (newCriticalRule.period_type === SINCE_TYPE) {
+                  <ion-item>
+                    <ion-select [label]="'generalSettings.sinceTypes' | transloco" labelPlacement="stacked" multiple="true"
+                      [(ngModel)]="newCriticalRule.since_type_ids"
+                      [placeholder]="'generalSettings.sinceTypesPh' | transloco"
+                      [helperText]="'generalSettings.sinceTypesHelper' | transloco">
+                      @for (type of attendanceTypes; track type.id) {
+                        <ion-select-option [value]="type.id">{{ type.name }}</ion-select-option>
+                      }
+                    </ion-select>
+                  </ion-item>
+                }
                 @if (newCriticalRule.period_type === CriticalRulePeriodType.DAYS) {
                   <ion-item>
                     <ion-input autocapitalize="sentences" type="number" labelPlacement="stacked" [label]="'generalSettings.days' | transloco"
@@ -365,6 +379,9 @@
       }
     </ion-item-group>
   </ion-list>
+
+  <!-- Room for the save button, so it never covers the last row. -->
+  <div class="fab-spacer"></div>
 
   <ion-fab vertical="bottom" horizontal="end" slot="fixed">
     <ion-fab-button (click)="saveGeneralSettings()">

@@ -63,15 +63,15 @@ Das Löschen ist nur als [[Administrator]] möglich und muss durch Eingabe des v
     id: 'settings-critical-rules',
     title: 'Regeln für kritische Personen',
     categoryId: 'settings',
-    keywords: ['problemfall', 'kritische regel', 'schwellenwert', 'unentschuldigt'],
+    keywords: ['problemfall', 'kritische regel', 'schwellenwert', 'unentschuldigt', 'seit dem letzten vortrag', 'seit letztem termin', 'zeitraum zurücksetzen'],
     body: `Unter "Einstellungen → Allgemein" legst du fest, wann jemand als [[Kritische Person]] gilt. Eine Regel besteht aus:
 
 - **Schwellenwert-Art**: eine feste Anzahl (z. B. "3 Fehltage") oder ein Prozentsatz (z. B. "20 % Abwesenheit").
-- **Zeitraum**: die letzten X Tage, seit Saisonbeginn oder über alle Zeit.
+- **Zeitraum**: die letzten X Tage, seit Saisonbeginn, seit dem letzten Termin einer Art (z. B. seit dem letzten Vortrag) oder über alle Zeit. Bei "Seit dem letzten Termin einer Art" beginnt die Zählung nach jedem dieser Termine automatisch neu, du musst also nichts nachstellen.
 - **Berücksichtigte Status**: welche [[Anwesenheitsstatus]]-Werte zählen (z. B. nur "Abwesend", oder auch "Verspätet").
 - **Termin-Typen**: auf welche Termin-Typen die Regel angewendet wird.
 
-Du kannst mehrere Regeln anlegen und festlegen, ob bereits eine erfüllte Regel reicht ("Oder") oder alle gleichzeitig erfüllt sein müssen ("Und").`,
+Du kannst mehrere Regeln anlegen und festlegen, ob bereits eine erfüllte Regel reicht ("Oder") oder alle gleichzeitig erfüllt sein müssen ("Und"). Neue oder gelöschte Regeln gelten erst, wenn du unten rechts auf Speichern tippst. Danach wird die Liste der Problemfälle sofort neu berechnet.`,
   },
   {
     id: 'settings-extra-fields',

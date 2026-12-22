@@ -50,15 +50,15 @@ Deleting is only possible as [[Administrator]] and must be confirmed by typing t
   },
   'settings-critical-rules': {
     title: 'Rules for critical people',
-    keywords: ['problem case', 'critical rule', 'threshold', 'unexcused'],
+    keywords: ['problem case', 'critical rule', 'threshold', 'unexcused', 'since last performance', 'since last event', 'reset period'],
     body: `Under "Settings → General" you define when someone counts as a [[Critical person|critical person]]. A rule consists of:
 
 - **Threshold type**: a fixed number (e.g. "3 days missed") or a percentage (e.g. "20 % absence").
-- **Period**: the last X days, since the start of the season or all time.
+- **Period**: the last X days, since the start of the season, since the last event of a type (e.g. since the last performance) or all time. With "Since the last event of a type" counting restarts automatically after each such event, so there is nothing to adjust.
 - **Statuses counted**: which [[Attendance status|attendance status]] values count (e.g. only "Absent", or also "Late").
 - **Event types**: which event types the rule applies to.
 
-You can create several rules and decide whether one rule being met is enough ("Or") or all must be met at the same time ("And").`,
+You can create several rules and decide whether one rule being met is enough ("Or") or all must be met at the same time ("And"). New or deleted rules only apply once you tap Save at the bottom right. The list of critical people is then recalculated right away.`,
   },
   'settings-extra-fields': {
     title: 'Creating additional fields',

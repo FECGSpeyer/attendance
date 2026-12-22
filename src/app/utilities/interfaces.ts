@@ -29,6 +29,7 @@ export interface CriticalRule {
   threshold_value: number;         // e.g., 3 for count, or 20 for percentage
   period_type?: CriticalRulePeriodType;  // Type of period to check (optional for legacy rules)
   period_days?: number;            // Used when period_type === 'days' or for legacy rules
+  since_type_ids?: string[];       // "Seit dem letzten Termin dieser Art(en)" (e.g. Vortrag); saved with period_type 'all' so older apps still parse the rule
   operator: CriticalRuleOperator;  // How to combine with other rules
 }
 
