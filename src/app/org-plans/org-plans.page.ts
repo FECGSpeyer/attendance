@@ -14,7 +14,8 @@ import { supabase } from '../services/base/supabase';
 import { environment } from 'src/environments/environment';
 import { translate } from '@jsverse/transloco';
 import { isPlanPublished } from '../utilities/plan-published';
-import { GemeindeAppChatService, GemeindeAppOption, canSendToGemeindeApp } from '../services/gemeinde-app-chat/gemeinde-app-chat.service';
+import { GemeindeAppPrintService } from '../services/gemeinde-app-print/gemeinde-app-print.service';
+import { GemeindeAppChatService, GemeindeAppFile, GemeindeAppOption, canSendToGemeindeApp } from '../services/gemeinde-app-chat/gemeinde-app-chat.service';
 
 interface OrgPlanRow {
   kind: 'attendance';
@@ -42,6 +43,9 @@ export class OrgPlansPage implements OnInit {
   private actionSheetController = inject(ActionSheetController);
   private alertController = inject(AlertController);
   private gemeindeAppChat = inject(GemeindeAppChatService);
+  private gemeindeAppPrint = inject(GemeindeAppPrintService);
+  /** The user has a printer in the Gemeinde App. */
+  hasPrinter = false;
 
   public plans: PlanEntry[] = [];
   public upcomingPlans: PlanEntry[] = [];
@@ -59,6 +63,7 @@ export class OrgPlansPage implements OnInit {
     if (!org) { this.loading = false; return; }
     this.publicKey = org.public_plan_key ?? null;
     this.showOrgTab = this.db.getShowOrgPlansTab();
+    void this.gemeindeAppPrint.printers().then(p => { this.hasPrinter = p.length > 0; });
     await this.loadPlans();
   }
 
@@ -178,8 +183,7 @@ export class OrgPlansPage implements OnInit {
     return canSendToGemeindeApp(this.db.organisation(), this.db.tenantUser()?.role);
   }
 
-  /** "In die Gemeinde App senden" straight from the list: the plan as PDF/image, or the public link. */
-  async sendToGemeindeApp(entry: PlanEntry) {
+  private async buildPlanFile(entry: PlanEntry, asImage: boolean, sideBySide: boolean): Promise<GemeindeAppFile | null> {
     const plan: Plan = entry.kind === 'attendance' ? entry.plan : {
       time: entry.sharedPlan.time ?? '',
       end: entry.sharedPlan.end_time ?? '',
@@ -188,21 +192,34 @@ export class OrgPlansPage implements OnInit {
     };
     const title = this.getPlanTitle(entry);
     const date = entry.kind === 'attendance' ? entry.attendance.date : entry.sharedPlan.date;
-    const build = (asImage: boolean, sideBySide: boolean) => async () => {
-      const blob = await Utils.createPlanExport({
-        time: plan.time,
-        end: plan.end,
-        fields: plan.fields,
-        asBlob: true,
-        asImage,
-        sideBySide,
-        attendance: entry.kind === 'attendance' ? entry.attendance.id : undefined,
-        attendances: entry.kind === 'attendance' ? [entry.attendance] : [],
-        branding: await Utils.buildTenantBranding(this.db.getBrandingSource()),
-      }, title);
-      const name = `${title.replace('(', '').replace(')', '')}_${dayjs(date).format('DD_MM_YYYY')}${sideBySide ? '_2x' : ''}`;
-      return GemeindeAppChatService.planFile(blob ? { blob, name, asImage } : null);
-    };
+    const blob = await Utils.createPlanExport({
+      time: plan.time,
+      end: plan.end,
+      fields: plan.fields,
+      asBlob: true,
+      asImage,
+      sideBySide,
+      attendance: entry.kind === 'attendance' ? entry.attendance.id : undefined,
+      attendances: entry.kind === 'attendance' ? [entry.attendance] : [],
+      branding: await Utils.buildTenantBranding(this.db.getBrandingSource()),
+    }, title);
+    const name = `${title.replace('(', '').replace(')', '')}_${dayjs(date).format('DD_MM_YYYY')}${sideBySide ? '_2x' : ''}`;
+    return GemeindeAppChatService.planFile(blob ? { blob, name, asImage } : null);
+  }
+
+  /** The plan straight from the list on a church printer of the Gemeinde App. */
+  async printPlan(entry: PlanEntry): Promise<void> {
+    await this.gemeindeAppPrint.openPlan(
+      this.getPlanTitle(entry),
+      [this.getPlanDate(entry), this.getPlanTenantLabel(entry)].filter(Boolean).join(' · '),
+      sideBySide => async () => (await this.buildPlanFile(entry, false, sideBySide))?.blob,
+    );
+  }
+
+  /** "In die Gemeinde App senden" straight from the list: the plan as PDF/image, or the public link. */
+  async sendToGemeindeApp(entry: PlanEntry) {
+    const title = this.getPlanTitle(entry);
+    const build = (asImage: boolean, sideBySide: boolean) => () => this.buildPlanFile(entry, asImage, sideBySide);
     const options: GemeindeAppOption[] = [
       { id: 'pdf', label: translate('gemeindeAppChat.pdfShort'), kind: 'file', build: build(false, false) },
       { id: 'pdf2x', label: translate('gemeindeAppChat.pdfA5'), kind: 'file', build: build(false, true) },

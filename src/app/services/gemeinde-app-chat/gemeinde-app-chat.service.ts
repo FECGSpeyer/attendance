@@ -104,7 +104,8 @@ export class GemeindeAppChatService {
     } : null;
   }
 
-  private async call(body: Record<string, unknown>): Promise<{ data: any; error: string | null; code?: string }> {
+  /** Calls the edge function; also used for printing (GemeindeAppPrintService). */
+  async call(body: Record<string, unknown>): Promise<{ data: any; error: string | null; code?: string }> {
     const { data, error } = await getSupabase().functions.invoke('gemeinde-app-chat', { body, method: 'POST' });
     if (error) {
       // The function answers with { error, message } on a refusal; the client wraps it as an error with a response.

@@ -1,0 +1,121 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-button (click)="dismiss()">{{ 'common.cancel' | transloco }}</ion-button>
+    </ion-buttons>
+    <ion-title>{{ 'gemeindeAppPrint.title' | transloco }}</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content color="light">
+  <ion-list [inset]="true">
+    <ion-item lines="none">
+      <ion-icon name="document-text-outline" slot="start" color="primary"></ion-icon>
+      <ion-label>
+        <h2>{{ item.title }}</h2>
+        @if (item.subtitle) { <p>{{ item.subtitle }}</p> }
+      </ion-label>
+    </ion-item>
+  </ion-list>
+
+  <ion-list [inset]="true">
+    <ion-list-header><ion-label>{{ 'gemeindeAppPrint.printer' | transloco }}</ion-label></ion-list-header>
+    @for (p of visiblePrinters; track p.id) {
+      <ion-item button detail="false" (click)="choose(p)" [attr.aria-pressed]="p.id === printerId">
+        <ion-icon [name]="p.id === printerId ? 'checkmark-circle' : 'print-outline'" slot="start" [color]="p.id === printerId ? 'primary' : 'medium'"></ion-icon>
+        <ion-label class="ion-text-wrap">
+          <h2>{{ p.name }}</h2>
+          <p>{{ place(p) }}</p>
+          @if (!mayPrintHere(p) || !p.online) {
+            <p>
+              <ion-text color="warning">{{ (!p.online ? 'gemeindeAppPrint.offline' : 'gemeindeAppPrint.onlyOnSite') | transloco }}</ion-text>
+            </p>
+          }
+        </ion-label>
+        @if (printers.length > 1) {
+          <ion-button slot="end" fill="clear" [color]="p.favorite ? 'primary' : 'medium'" [attr.aria-pressed]="p.favorite"
+            [attr.aria-label]="(p.favorite ? 'gemeindeAppPrint.favoriteRemove' : 'gemeindeAppPrint.favoriteSet') | transloco: { name: p.name }"
+            (click)="toggleFavorite($event, p)">
+            <ion-icon slot="icon-only" [name]="p.favorite ? 'star' : 'star-outline'"></ion-icon>
+          </ion-button>
+        }
+      </ion-item>
+    }
+    @if (printers.length > 1) {
+      @if (visiblePrinters.length < printers.length) {
+        <ion-item button detail="false" lines="none" (click)="showAll = true">
+          <ion-label color="primary">{{ 'gemeindeAppPrint.change' | transloco }}</ion-label>
+        </ion-item>
+      } @else {
+        <ion-item lines="none">
+          <ion-label class="ion-text-wrap"><p>{{ 'gemeindeAppPrint.favoriteHint' | transloco }}</p></ion-label>
+        </ion-item>
+      }
+    }
+  </ion-list>
+
+  @if (printer; as p) {
+    @if (item.options.length > 1) {
+      <div class="ion-padding-horizontal">
+        <ion-segment [value]="optionId" (ionChange)="optionId = $any($event).detail.value" [attr.aria-label]="'gemeindeAppPrint.layout' | transloco">
+          @for (o of item.options; track o.id) {
+            <ion-segment-button [value]="o.id"><ion-label>{{ o.label }}</ion-label></ion-segment-button>
+          }
+        </ion-segment>
+      </div>
+    }
+
+    <ion-list [inset]="true">
+      <ion-item>
+        <ion-label>{{ 'gemeindeAppPrint.copies' | transloco }}</ion-label>
+        <ion-button slot="end" fill="clear" [disabled]="copies <= 1" [attr.aria-label]="'gemeindeAppPrint.less' | transloco" (click)="changeCopies(-1)">
+          <ion-icon slot="icon-only" name="remove-outline"></ion-icon>
+        </ion-button>
+        <ion-text slot="end" aria-live="polite"><strong>{{ copies }}</strong></ion-text>
+        <ion-button slot="end" fill="clear" [disabled]="copies >= 50" [attr.aria-label]="'gemeindeAppPrint.more' | transloco" (click)="changeCopies(1)">
+          <ion-icon slot="icon-only" name="add-outline"></ion-icon>
+        </ion-button>
+      </ion-item>
+      @if (p.supports_duplex) {
+        <ion-item><ion-toggle [(ngModel)]="duplex">{{ 'gemeindeAppPrint.duplex' | transloco }}</ion-toggle></ion-item>
+      }
+      @if (p.color_allowed) {
+        <ion-item><ion-toggle [(ngModel)]="color">{{ 'gemeindeAppPrint.color' | transloco }}</ion-toggle></ion-item>
+      }
+      <ion-item [lines]="p.trays.length ? 'inset' : 'none'">
+        <ion-input [label]="'gemeindeAppPrint.pages' | transloco" [(ngModel)]="pages" [maxlength]="200" class="ion-text-end"
+          [placeholder]="'gemeindeAppPrint.pagesPlaceholder' | transloco"></ion-input>
+      </ion-item>
+      @if (p.trays.length) {
+        <ion-item lines="none">
+          <ion-select [label]="'gemeindeAppPrint.tray' | transloco" [(ngModel)]="tray" interface="popover">
+            <ion-select-option value="">{{ 'gemeindeAppPrint.trayDefault' | transloco }}</ion-select-option>
+            @for (t of p.trays; track t.source) {
+              @if (t.source !== 'auto') {
+                <ion-select-option [value]="t.source">{{ trayLabel(t) }}</ion-select-option>
+              }
+            }
+          </ion-select>
+        </ion-item>
+      }
+    </ion-list>
+
+    <div class="ion-padding-horizontal">
+      @if (!mayPrintHere(p)) {
+        <p><ion-text color="warning">{{ 'gemeindeAppPrint.onlyOnSiteHint' | transloco }} @if (p.wifi_ssid) { ({{ p.wifi_ssid }}) }</ion-text></p>
+      } @else if (!p.online) {
+        <p><ion-text color="warning">{{ 'gemeindeAppPrint.offlineHint' | transloco }}</ion-text></p>
+      }
+      <ion-button expand="block" [disabled]="sending || !mayPrintHere(p)" (click)="print()">
+        @if (sending) { <ion-spinner name="crescent" slot="start"></ion-spinner> } @else { <ion-icon name="print-outline" slot="start"></ion-icon> }
+        {{ sending ? ('gemeindeAppPrint.sending' | transloco) : ('gemeindeAppPrint.printOn' | transloco: { name: p.name }) }}
+      </ion-button>
+    </div>
+  }
+
+  @if (item.otherPrinter) {
+    <div class="ion-padding-horizontal ion-padding-bottom">
+      <ion-button expand="block" fill="clear" [disabled]="sending" (click)="otherPrinter()">{{ 'gemeindeAppPrint.otherPrinter' | transloco }}</ion-button>
+    </div>
+  }
+</ion-content>

@@ -4,6 +4,7 @@ import { DbService } from 'src/app/services/db.service';
 import { Song, SongFile } from 'src/app/utilities/interfaces';
 import { Utils } from 'src/app/utilities/Utils';
 import { translate } from '@jsverse/transloco';
+import { GemeindeAppPrintService } from 'src/app/services/gemeinde-app-print/gemeinde-app-print.service';
 
 export interface PrintEntry {
   song: Song;
@@ -28,6 +29,7 @@ export interface PrintEntry {
 @Injectable({ providedIn: 'root' })
 export class PrintService {
   private db = inject(DbService);
+  private gemeindeAppPrint = inject(GemeindeAppPrintService);
   private printing = false;
 
   /** Downloads, merges and prints the given files as one PDF. */
@@ -35,6 +37,8 @@ export class PrintService {
     if (this.printing) { return false; }
     this.printing = true;
     try {
+      // Asked while the files are merged, so nobody waits for the answer afterwards
+      void this.gemeindeAppPrint.printers();
       const loader = await Utils.getLoadingElement(999999, loadingMessage);
       await loader.present();
       let merged: { blob: Blob; pageCount: number; skipped: number };
@@ -69,8 +73,24 @@ export class PrintService {
     return this.printEntries([{ song, file }], `${baseName}.pdf`, translate('svc.fileLoading'));
   }
 
-  /** Prints a ready-made PDF blob on the current platform. */
+  /**
+   * Prints a ready-made PDF blob. People with a printer in the Gemeinde App (FECG) get its print
+   * window first and can go on to the device's own print dialog from there.
+   */
   async printBlob(blob: Blob, fileName: string): Promise<void> {
+    if ((await this.gemeindeAppPrint.printers()).length) {
+      const choice = await this.gemeindeAppPrint.open({
+        title: fileName.replace(/\.pdf$/i, ''),
+        options: [{ id: 'pdf', label: 'PDF', build: async () => blob }],
+        otherPrinter: true,
+      });
+      if (choice !== 'other') { return; }
+    }
+    await this.printWithDevice(blob, fileName);
+  }
+
+  /** The print dialog of the current platform. */
+  private async printWithDevice(blob: Blob, fileName: string): Promise<void> {
     if (Capacitor.isNativePlatform()) {
       if (Capacitor.isPluginAvailable('Printer')) {
         try {

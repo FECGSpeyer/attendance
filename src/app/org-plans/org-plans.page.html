@@ -76,6 +76,12 @@
               <p class="tenant-label">{{ getPlanTenantLabel(entry) }}</p>
             }
           </ion-label>
+          @if (hasPrinter) {
+            <ion-button slot="end" fill="clear" color="medium" [attr.aria-label]="'gemeindeAppPrint.action' | transloco"
+              (click)="$event.stopPropagation(); printPlan(entry)">
+              <ion-icon slot="icon-only" name="print-outline"></ion-icon>
+            </ion-button>
+          }
           @if (canSendToGemeindeApp) {
             <ion-button slot="end" fill="clear" color="medium" [attr.aria-label]="'gemeindeAppChat.sendTo' | transloco"
               (click)="$event.stopPropagation(); sendToGemeindeApp(entry)">

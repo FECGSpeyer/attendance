@@ -42,7 +42,7 @@
         <ion-button color="danger" (click)="disconnectTelegram()">{{ 'notif.disconnect' | transloco }}</ion-button>
         }
       </ion-item>
-      @if (canSendToGemeindeApp) {
+      @if (gemeindeAppLinked) {
       <ion-item>
         <ion-label class="ion-text-wrap">
           <h2>{{ 'gemeindeAppChat.profileTitle' | transloco }}</h2>

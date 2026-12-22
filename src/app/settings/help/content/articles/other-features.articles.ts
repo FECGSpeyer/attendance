@@ -265,13 +265,23 @@ Die Hintergrundwiedergabe und Sperrbildschirm-Steuerung benötigen eine aktuelle
     id: 'other-print',
     title: 'Noten und Dateien drucken',
     categoryId: 'other',
-    keywords: ['drucken', 'ausdrucken', 'drucker', 'airprint', 'noten drucken', 'pdf drucken', 'notenmappe'],
+    keywords: ['drucken', 'ausdrucken', 'drucker', 'airprint', 'noten drucken', 'pdf drucken', 'notenmappe', 'gemeinde app', 'drucker der gemeinde', 'bethaus', 'lieblingsdrucker', 'favorit', 'ablaufplan drucken', 'speyer', 'schwegenheim'],
     body: `An mehreren Stellen gibt es ein Drucker-Symbol, z. B. bei einem [[Werk]] (Menü der Dateien), bei den aktuellen Werken, im Gruppenverzeichnis und in "Meine Anwesenheit" bei den aktuellen Werken. Alle Druckknöpfe funktionieren gleich:
 
 - **In der App (iOS/Android):** Es öffnet sich der Druckdialog des Geräts, in dem du Drucker und Seiten auswählst.
 - **Im Browser am Computer:** Es öffnet sich direkt der Druckdialog des Browsers, ohne neues Fenster oder Popup.
 - **Im Browser auf dem Handy:** Es öffnet sich das Teilen-Menü. Dort findest du "Drucken" (iOS) oder kannst die PDF speichern bzw. in einer anderen App öffnen.
 
-Werden mehrere Dateien gedruckt, fasst Attendix sie zu einer PDF zusammen.`,
+Werden mehrere Dateien gedruckt, fasst Attendix sie zu einer PDF zusammen.
+
+**Auf den Druckern der Gemeinde drucken (FECG Speyer und FECG Schwegenheim)**
+Ist in der Gemeinde App ein Drucker für dich freigegeben, öffnet sich zuerst das Druckfenster von Attendix. Deine Rolle in Attendix spielt dafür keine Rolle. Du wählst Drucker, Anzahl, Seiten und, wenn der Drucker es kann, doppelseitig, Farbe und Papierfach. Mit „Anderer Drucker (AirPrint …)“ kommst du zum gewohnten Druckdialog.
+
+- **Ablaufpläne:** beim Teilen-Knopf „Auf Drucker der Gemeinde drucken“, beim Ansehen und beim Bearbeiten, in der Liste der ORG-Ablaufpläne über das Drucker-Symbol. Du wählst A4 oder 2 × A5.
+- **Lieblingsdrucker:** Tippe auf den Stern neben einem Drucker. Er ist dann beim nächsten Mal schon gewählt, auch in der Gemeinde App.
+- **„Nur vor Ort“:** Diese Drucker drucken nur im WLAN des Bethauses.
+- Den Stand deiner Aufträge siehst du in der Gemeinde App unter „Drucken“.
+
+Erscheint das Druckfenster nicht, obwohl du einen Drucker hast, verbinde dein Konto unter Einstellungen → Benachrichtigungen bei „Gemeinde App“.`,
   },
 ];

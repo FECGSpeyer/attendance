@@ -10,6 +10,7 @@ import { fieldDisplayName, topNumbers } from '../../team-organization/team-org.u
 import { allPlans, planDate, planLabel, todayPlanIndex } from '../../utilities/plan-days';
 import { PlanChipsComponent } from '../plan-chips/plan-chips.component';
 import { groupDuration, isGroupHead } from '../../utilities/plan-groups';
+import { GemeindeAppPrintService } from 'src/app/services/gemeinde-app-print/gemeinde-app-print.service';
 import { openPlanShareSheet } from '../plan-share-sheet/plan-share-sheet.component';
 import { translate, TranslocoModule } from '@jsverse/transloco';
 import { SongActionsService } from '../../services/song-actions/song-actions.service';
@@ -34,6 +35,7 @@ export class PlanViewerComponent implements OnInit, OnDestroy {
 
   public hasChatId = false;
   private gemeindeAppChat = inject(GemeindeAppChatService);
+  private gemeindeAppPrint = inject(GemeindeAppPrintService);
   readonly AGENDA_ITEMS_PLACEHOLDER_ID = AGENDA_ITEMS_PLACEHOLDER_ID;
   public liveMode = false;
   public activeFieldIndex = -1;
@@ -298,16 +300,22 @@ export class PlanViewerComponent implements OnInit, OnDestroy {
   }
 
   async showExportOptions() {
+    const hasPrinter = (await this.gemeindeAppPrint.printers()).length > 0;
     if (this.planLabels.length) {
       const choice = await openPlanShareSheet(this.modalController, {
         currentLabel: this.planLabels[this.planIndex],
         planCount: this.planLabels.length,
         hasChatId: this.hasChatId,
         hasGemeindeApp: this.canSendToGemeindeApp,
+        hasPrinter,
       });
       if (!choice) { return; }
       if (choice.action === 'gemeindeapp') {
         await this.sendToGemeindeApp(choice.scope === 'all');
+        return;
+      }
+      if (choice.action === 'print') {
+        await this.printPlan(choice.scope === 'all');
         return;
       }
       const indexes = choice.scope === 'all' ? this.planLabels.map((_, i) => i) : [this.planIndex];
@@ -330,6 +338,10 @@ export class PlanViewerComponent implements OnInit, OnDestroy {
       return;
     }
     const buttons: any[] = [
+      ...(hasPrinter ? [{
+        text: translate('gemeindeAppPrint.action'),
+        handler: () => { void this.printPlan(false); }
+      }] : []),
       {
         text: translate('planning.exportPdf'),
         handler: () => this.exportPdf()
@@ -432,43 +444,62 @@ export class PlanViewerComponent implements OnInit, OnDestroy {
     return canSendToGemeindeApp(this.db.organisation(), this.db.tenantUser()?.role);
   }
 
+  private planTitle(): string {
+    const type = this.db.attendanceTypes().find(t => t.id === this.attendance?.type_id);
+    return this.plan?.title?.trim() || Utils.getPlanningTitle(type, this.attendance?.typeInfo);
+  }
+
+  /** This plan or all plans of the Termin as PDF or image (Gemeinde App: chat and printers). */
+  private async buildPlanFile(asImage: boolean, sideBySide: boolean, all: boolean): Promise<GemeindeAppFile | null> {
+    const type = this.db.attendanceTypes().find(t => t.id === this.attendance?.type_id);
+    const planningTitle = this.planTitle();
+    const branding = await Utils.buildTenantBranding(this.db.getBrandingSource());
+    if (this.planLabels.length) {
+      const { blob, name } = await Utils.exportAttendancePlans({
+        attendance: this.attendance as Attendance,
+        type,
+        indexes: all ? this.planLabels.map((_, i) => i) : [this.planIndex],
+        sideBySide,
+        asBlob: true,
+        asImage: asImage && !all,
+        branding,
+      });
+      return GemeindeAppChatService.planFile(blob ? { blob, name, asImage: asImage && !all } : null);
+    }
+    const blob = await Utils.createPlanExport({
+      time: this.plan.time,
+      end: this.plan.end,
+      fields: this.plan.fields,
+      asBlob: true,
+      asImage,
+      sideBySide,
+      attendance: this.attendance?.id,
+      attendances: this.attendance ? [this.attendance as Attendance] : [],
+      branding,
+    }, planningTitle);
+    const day = this.attendance?.date ? this.currentDate().format('DD_MM_YYYY') : dayjs().format('DD_MM_YYYY');
+    const name = `${planningTitle.replace('(', '').replace(')', '')}_${day}${sideBySide ? '_2x' : ''}`;
+    return GemeindeAppChatService.planFile(blob ? { blob, name, asImage } : null);
+  }
+
+  /** This plan or all plans of the Termin on a church printer of the Gemeinde App. */
+  private async printPlan(all: boolean): Promise<void> {
+    if (!this.plan?.fields?.length) {
+      Utils.showToast(translate('planning.noPlan'), 'warning');
+      return;
+    }
+    const build = (sideBySide: boolean) => async () => (await this.buildPlanFile(false, sideBySide, all))?.blob;
+    await this.gemeindeAppPrint.openPlan(this.planTitle(), this.gemeindeAppChat.dateLabel(this.attendance?.date), build);
+  }
+
   /** "In die Gemeinde App senden" (FECG): this plan or all plans of the Termin, as PDF or image. */
   async sendToGemeindeApp(all: boolean): Promise<void> {
     if (!this.plan?.fields?.length) {
       Utils.showToast(translate('planning.noPlan'), 'warning');
       return;
     }
-    const type = this.db.attendanceTypes().find(t => t.id === this.attendance.type_id);
-    const planningTitle = this.plan?.title?.trim() || Utils.getPlanningTitle(type, this.attendance.typeInfo);
-    const build = (asImage: boolean, sideBySide: boolean) => async (): Promise<GemeindeAppFile | null> => {
-      const branding = await Utils.buildTenantBranding(this.db.getBrandingSource());
-      if (this.planLabels.length) {
-        const { blob, name } = await Utils.exportAttendancePlans({
-          attendance: this.attendance as Attendance,
-          type,
-          indexes: all ? this.planLabels.map((_, i) => i) : [this.planIndex],
-          sideBySide,
-          asBlob: true,
-          asImage: asImage && !all,
-          branding,
-        });
-        return GemeindeAppChatService.planFile(blob ? { blob, name, asImage: asImage && !all } : null);
-      }
-      const blob = await Utils.createPlanExport({
-        time: this.plan.time,
-        end: this.plan.end,
-        fields: this.plan.fields,
-        asBlob: true,
-        asImage,
-        sideBySide,
-        attendance: this.attendance?.id,
-        attendances: this.attendance ? [this.attendance as Attendance] : [],
-        branding,
-      }, planningTitle);
-      const day = this.attendance?.date ? this.currentDate().format('DD_MM_YYYY') : dayjs().format('DD_MM_YYYY');
-      const name = `${planningTitle.replace('(', '').replace(')', '')}_${day}${sideBySide ? '_2x' : ''}`;
-      return GemeindeAppChatService.planFile(blob ? { blob, name, asImage } : null);
-    };
+    const planningTitle = this.planTitle();
+    const build = (asImage: boolean, sideBySide: boolean) => () => this.buildPlanFile(asImage, sideBySide, all);
     const index = allPlans(this.attendance).indexOf(this.plan);
     const planUid = !all && this.attendance?.id ? `att-${this.attendance.id}-${index >= 0 ? index : this.planIndex}` : null;
     await this.gemeindeAppChat.open({

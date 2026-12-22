@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "4.19.56",
+      "date": "22.12.2026",
+      "changes": [
+        "✨ FECG Speyer und Schwegenheim: Noten und Ablaufpläne direkt auf den Druckern der Gemeinde drucken, mit den Freigaben aus der Gemeinde App. Auswahl von Drucker, Anzahl, Seiten, doppelseitig, Farbe und Papierfach.",
+        "✨ Lieblingsdrucker: Der Drucker mit Stern ist beim nächsten Mal schon gewählt, auch in der Gemeinde App."
+      ]
+    },
+    {
       "version": "4.19.55",
       "date": "22.12.2026",
       "changes": [
