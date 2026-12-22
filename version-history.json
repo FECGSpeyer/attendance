@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "4.19.55",
+      "date": "22.12.2026",
+      "changes": [
+        "🐛 Export der Anwesenheit (Einstellungen → Export und Excel-Export am Termin): Klappt jetzt auch, wenn der Name einen Schrägstrich enthält (z. B. Termin „Probe 1/2“). Vorher passierte in der App beim Tippen auf Exportieren gar nichts.",
+        "💄 Export: Während die Datei erstellt wird, erscheint ein Ladehinweis. Schlägt der Export fehl oder gibt es noch keine vergangenen Termine, kommt eine Meldung statt Stille."
+      ]
+    },
+    {
       "version": "4.19.54",
       "date": "22.12.2026",
       "changes": [

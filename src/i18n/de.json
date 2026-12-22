@@ -520,7 +520,9 @@
     "asc": "Aufsteigend (A–Z)",
     "desc": "Absteigend (Z–A)",
     "exportType": "Export-Typ",
-    "export": "Exportieren"
+    "export": "Exportieren",
+    "noAttendance": "Keine vergangenen Termine mit Anwesenheit zum Exportieren gefunden",
+    "failed": "Export fehlgeschlagen. Bitte versuche es noch einmal."
   },
   "defaults": {
     "types": {

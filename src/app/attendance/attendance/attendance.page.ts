@@ -2033,12 +2033,17 @@ export class AttendancePage implements OnInit, OnDestroy {
   }
 
   async exportToExcel() {
-    await Utils.exportAttendanceToExcel(
-      this.attendance,
-      this.players,
-      this.db.attendanceTypes().find(type => type.id === this.attendance.type_id),
-      this.db.churches(),
-    );
+    try {
+      await Utils.exportAttendanceToExcel(
+        this.attendance,
+        this.players,
+        this.db.attendanceTypes().find(type => type.id === this.attendance.type_id),
+        this.db.churches(),
+      );
+    } catch (error) {
+      console.error('attendance excel export failed', error);
+      await Utils.showToast(translate('export.failed'), 'danger');
+    }
   }
 
   onDeadlineToggleChanged() {

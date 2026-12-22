@@ -69,5 +69,5 @@
       </ion-select>
     </ion-item>
   </ion-list>
-  <ion-button (click)="export()" expand="block">{{ 'export.export' | transloco }}</ion-button>
+  <ion-button (click)="export()" expand="block" [disabled]="exporting">{{ 'export.export' | transloco }}</ion-button>
 </ion-content>

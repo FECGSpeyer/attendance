@@ -47,6 +47,7 @@ export class ExportPage implements OnInit {
   public sortField = 'gruppe';
   public sortDirection: 'asc' | 'desc' = 'asc';
   public sortableFields: { value: string; label: string }[] = [];
+  public exporting = false;
 
   constructor(
     private modalController: ModalController,
@@ -175,13 +176,37 @@ export class ExportPage implements OnInit {
     await alert.present();
   }
 
-  export() {
-    const shortName: string = this.db.tenant().shortName;
-    if (this.content === 'player') {
-      this.type === 'pdf' ? this.exportPlayerPDF(shortName) : this.exportPlayerExcel(shortName);
-    } else {
-      this.exportType(shortName);
+  async export() {
+    if (this.exporting) { return; }
+    const shortName: string = this.db.tenant()?.shortName || '';
+
+    if (this.content !== 'player' && !this.exportableAttendances().length) {
+      await Utils.showToast(translate('export.noAttendance'), 'warning');
+      return;
     }
+
+    // Building the PDF takes a moment on bigger lists; without feedback the
+    // button looked dead, and any error used to vanish silently.
+    this.exporting = true;
+    const loading = await Utils.getLoadingElement(60000);
+    await loading.present();
+    try {
+      if (this.content === 'player') {
+        await (this.type === 'pdf' ? this.exportPlayerPDF(shortName) : this.exportPlayerExcel(shortName));
+      } else {
+        await this.exportType(shortName);
+      }
+    } catch (error) {
+      console.error('export failed', error);
+      await Utils.showToast(translate('export.failed'), 'danger');
+    } finally {
+      this.exporting = false;
+      await loading.dismiss();
+    }
+  }
+
+  private exportableAttendances(): Attendance[] {
+    return this.attendance.filter((att: Attendance) => Boolean(att.persons?.length));
   }
 
   async exportPlayerExcel(shortName: string) {
@@ -281,7 +306,7 @@ export class ExportPage implements OnInit {
   async exportType(shortName: string) {
     let row = 1;
 
-    const attendance: Attendance[] = [...this.attendance].filter((att: Attendance) => Boolean(Object.keys(att.persons).length));
+    const attendance: Attendance[] = this.exportableAttendances();
     if (attendance.length > 8 && this.type === 'pdf') {
       attendance.length = 8;
     }

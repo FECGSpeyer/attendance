@@ -1205,7 +1205,7 @@ export class Utils {
     const wb = utils.book_new();
     utils.book_append_sheet(wb, ws, translate('export.attendance'));
 
-    const fileName = translate('export.attendanceFile', { name: attendance.typeInfo ?? type.name, date: dayjs(attendance.date).format('DD_MM_YYYY') });
+    const fileName = translate('export.attendanceFile', { name: attendance.typeInfo || type?.name || '', date: dayjs(attendance.date).format('DD_MM_YYYY') });
     await Utils.saveWorkbook(wb, fileName);
   }
 
@@ -1829,7 +1829,7 @@ export class Utils {
       base64 = await Utils.blobToBase64(urlOrBlob);
     }
 
-    const name = fileName || `document_${Date.now()}.pdf`;
+    const name = Utils.safeFileName(fileName || `document_${Date.now()}.pdf`);
     const result = await Filesystem.writeFile({
       path: name,
       data: base64,
@@ -1839,7 +1839,23 @@ export class Utils {
     await FileViewer.openDocumentFromLocalPath({ path: result.uri });
   }
 
-  static async downloadFileNative(blob: Blob, fileName: string): Promise<void> {
+  /**
+   * Makes a name safe to use as a file name. Names are built from user text
+   * (Termin-Titel, Gruppen-Kürzel) and dates like 22/12/2026; a "/" there makes
+   * Filesystem.writeFile look for a folder that doesn't exist, so the native
+   * export failed without any visible reaction.
+   */
+  static safeFileName(fileName: string): string {
+    const cleaned = (fileName || '')
+      .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^\.+/, '');
+    return cleaned || 'export';
+  }
+
+  static async downloadFileNative(blob: Blob, rawFileName: string): Promise<void> {
+    const fileName = Utils.safeFileName(rawFileName);
     if (!Capacitor.isNativePlatform()) {
       // On mobile browsers (iOS/iPadOS Safari especially) the <a download>
       // trick is ignored — the file just opens as a blob URL in a new tab

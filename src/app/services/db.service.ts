@@ -2716,15 +2716,15 @@ export class DbService {
           ascending: false,
         });
 
-      res = data.map((att) => ({
+      res = (data ?? []).map((att) => ({
         ...att,
-        persons: att.persons.map((pa) => ({
+        persons: (att.persons ?? []).filter((pa: any) => pa?.person).map((pa) => ({
             ...pa,
             firstName: (pa as any).person.firstName,
             lastName: (pa as any).person.lastName,
             img: (pa as any).person.img,
-            instrument: (pa as any).person.instrument.id,
-            groupName: (pa as any).person.instrument.name,
+            instrument: (pa as any).person.instrument?.id ?? null,
+            groupName: (pa as any).person.instrument?.name ?? '',
             joined: (pa as any).person.joined,
           }))
       }) as any

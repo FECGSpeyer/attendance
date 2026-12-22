@@ -520,7 +520,9 @@
     "asc": "Ascendente (A–Z)",
     "desc": "Descendente (Z–A)",
     "exportType": "Tipo de exportación",
-    "export": "Exportar"
+    "export": "Exportar",
+    "noAttendance": "No hay eventos pasados con asistencia para exportar",
+    "failed": "La exportación ha fallado. Inténtalo de nuevo."
   },
   "defaults": {
     "types": {

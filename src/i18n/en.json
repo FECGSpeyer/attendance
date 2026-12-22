@@ -520,7 +520,9 @@
     "asc": "Ascending (A–Z)",
     "desc": "Descending (Z–A)",
     "exportType": "Export type",
-    "export": "Export"
+    "export": "Export",
+    "noAttendance": "No past events with attendance to export",
+    "failed": "Export failed. Please try again."
   },
   "defaults": {
     "types": {
