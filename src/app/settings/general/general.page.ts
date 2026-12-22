@@ -91,7 +91,7 @@ export class GeneralPage implements OnInit {
   public CriticalRuleOperator = CriticalRuleOperator;
   public CriticalRulePeriodType = CriticalRulePeriodType;
   /** Period choice "Seit dem letzten Termin der Art …" in the new-rule form only; saved as period_type 'all' + since_type_ids. */
-  public readonly SINCE_TYPE = SINCE_TYPE_PERIOD;
+  public readonly SINCE_TYPE: string = SINCE_TYPE_PERIOD;
 
   // Change tracking
   private originalState = '';

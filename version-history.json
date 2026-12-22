@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.58",
+      "date": "22.12.2026",
+      "changes": [
+        "🐛 Updates kommen wieder an: Ein Fehler hat seit 4.19.54 verhindert, dass neue Versionen im Web und in der App erscheinen."
+      ]
+    },
+    {
       "version": "4.19.57",
       "date": "22.12.2026",
       "changes": [
