@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.59",
+      "date": "22.12.2026",
+      "changes": [
+        "🐛 Live-Aktivität: neue Funktion live-skip-status, damit die App Pläne nicht doppelt zeigt, die die Gemeinde App schon anzeigt."
+      ]
+    },
+    {
       "version": "4.19.58",
       "date": "22.12.2026",
       "changes": [
