@@ -16,6 +16,7 @@ import { allPlans, dayOptions, isMultiDay, nextFreeDay, planDay, planLabel, plan
 import { blockTemplateFrom, childrenOf, cloneBlock, groupDuration, isGroupHead, lastIndexOfGroup, moveRow, newGroupHead, normalizeGroups } from '../utilities/plan-groups';
 import { translate } from '@jsverse/transloco';
 import { GemeindeAppPrintService } from '../services/gemeinde-app-print/gemeinde-app-print.service';
+import { PrintService } from '../services/print/print.service';
 import { GemeindeAppChatService, canSendToGemeindeApp } from '../services/gemeinde-app-chat/gemeinde-app-chat.service';
 import { beamerActive, ensureFieldUids, gemeindeAppLinked, needsBeamer } from '../utilities/plan-beamer';
 import { mergeRemoteRows } from '../utilities/plan-remote-merge';
@@ -237,6 +238,9 @@ export class PlanningPage implements OnInit, OnDestroy {
 
   private gemeindeAppChat = inject(GemeindeAppChatService);
   private gemeindeAppPrint = inject(GemeindeAppPrintService);
+  private printService = inject(PrintService);
+  /** Is there a printer of the Gemeinde App for this user? */
+  public hasPrinter = false;
 
   constructor(
     private modalController: ModalController,
@@ -249,6 +253,7 @@ export class PlanningPage implements OnInit, OnDestroy {
   trackByFieldId = (_: number, field: FieldSelection): string => field.id;
 
   async ngOnInit() {
+    void this.gemeindeAppPrint.printers().then(p => { this.hasPrinter = p.length > 0; });
     this.isGeneral = this.db.tenant().type === 'general';
     this.songs = await this.db.getSongs();
     this.filteredSongs = [...this.songs];
@@ -1259,7 +1264,7 @@ export class PlanningPage implements OnInit, OnDestroy {
     return index;
   }
 
-  async createPlan(timeString: string | number, modal: IonModal, perTelegram?: boolean, asImage?: boolean): Promise<void> {
+  async createPlan(timeString: string | number, modal: IonModal, perTelegram?: boolean, asImage?: boolean, print?: boolean): Promise<void> {
     this.savePlanGroups(this.planGroups);
 
     const shuffledConductors: string[] = this.shuffle([...this.planConductors]);
@@ -1316,7 +1321,11 @@ export class PlanningPage implements OnInit, OnDestroy {
       this.db.sendPlanPerTelegram(blob, `Registerprobenplan_${dayjs().format('DD_MM_YYYY')}`, asImage);
     } else {
       const fileName = `${this.db.tenant().shortName} Registerprobenplan: ${date}.pdf`;
-      await Utils.downloadFileNative(doc.output('blob'), fileName);
+      if (print) {
+        await this.printService.printBlob(doc.output('blob'), fileName);
+      } else {
+        await Utils.downloadFileNative(doc.output('blob'), fileName);
+      }
     }
 
     modal.dismiss();

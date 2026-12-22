@@ -70,4 +70,10 @@
     </ion-item>
   </ion-list>
   <ion-button (click)="export()" expand="block" [disabled]="exporting">{{ 'export.export' | transloco }}</ion-button>
+  @if (type === 'pdf' && hasPrinter) {
+    <ion-button (click)="export(true)" expand="block" fill="outline" [disabled]="exporting">
+      <ion-icon slot="start" name="print-outline"></ion-icon>
+      {{ 'gemeindeAppPrint.action' | transloco }}
+    </ion-button>
+  }
 </ion-content>

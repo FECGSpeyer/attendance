@@ -1925,11 +1925,12 @@ export class Utils {
   /**
    * Generate one A4-portrait certificate PDF page per player, overlaying
    * name, fixed body text, and today's date on the Vorkurs Urkunde background.
-   * Downloads as a single multi-page PDF.
+   * Downloads as a single multi-page PDF, or hands it to `deliver`.
    */
   public static async generateVorkursCertificates(
     players: { firstName: string; lastName: string }[],
     city: string = 'Speyer',
+    deliver: (blob: Blob, fileName: string) => Promise<unknown> = (blob, name) => Utils.downloadFileNative(blob, name),
   ): Promise<void> {
     const { default: jsPDF } = await import('jspdf');
 
@@ -1978,6 +1979,6 @@ export class Utils {
     });
 
     const fileName = `Urkunden_Vorkurs_${dayjs().format('YYYY-MM-DD')}.pdf`;
-    await Utils.downloadFileNative(doc.output('blob'), fileName);
+    await deliver(doc.output('blob'), fileName);
   }
 }

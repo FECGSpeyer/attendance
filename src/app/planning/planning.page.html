@@ -453,6 +453,13 @@
           <ion-icon slot="start" name="document-outline"></ion-icon>
           {{ 'planning.export' | transloco }}
         </ion-button>
+        @if (hasPrinter) {
+          <ion-button [disabled]="isPlanExportDisabled(input.value)"
+            (click)="createPlan(input.value, planModal, false, false, true)" expand="block" fill="outline">
+            <ion-icon slot="start" name="print-outline"></ion-icon>
+            {{ 'gemeindeAppPrint.action' | transloco }}
+          </ion-button>
+        }
         @if (db.tenantUser().telegram_chat_id) {
           <ion-button [disabled]="isPlanExportDisabled(input.value)"
             (click)="createPlan(input.value, planModal, true, false)" expand="block" fill="outline">

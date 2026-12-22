@@ -11,6 +11,7 @@ import { Storage } from '@ionic/storage-angular';
 import { Router } from '@angular/router';
 import { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 import { SongImportPage } from './import/import.page';
+import { GemeindeAppPrintService } from '../services/gemeinde-app-print/gemeinde-app-print.service';
 import { PrintService } from '../services/print/print.service';
 import { translate } from '@jsverse/transloco';
 
@@ -22,6 +23,9 @@ import { translate } from '@jsverse/transloco';
 })
 export class SongsPage implements OnInit, OnDestroy {
   private printService = inject(PrintService);
+  private gemeindeAppPrint = inject(GemeindeAppPrintService);
+  /** Is there a printer of the Gemeinde App for this user? */
+  public hasPrinter = false;
   @ViewChild('categoriesModal') categoriesModal: IonModal;
   @ViewChild(IonRouterOutlet) routerOutlet: IonRouterOutlet;
   public hasSongSharing = false;
@@ -94,6 +98,9 @@ export class SongsPage implements OnInit, OnDestroy {
     const lastSegment = pathParts[pathParts.length - 1];
     const isAuthenticatedRoute = lastSegment === 'songs' || lastSegment === 'songs-tab';
     this.isStandaloneTab = lastSegment === 'songs-tab';
+    if (isAuthenticatedRoute) {
+      void this.gemeindeAppPrint.printers().then(p => { this.hasPrinter = p.length > 0; });
+    }
     if (!isAuthenticatedRoute) {
       this.tenantData = await this.db.getTenantBySongSharingId(lastSegment);
       if (!this.tenantData) {
@@ -386,7 +393,7 @@ export class SongsPage implements OnInit, OnDestroy {
     }
   }
 
-  async exportSongsPdf(popover?: IonPopover): Promise<void> {
+  async exportSongsPdf(popover?: IonPopover, print = false): Promise<void> {
     await popover?.dismiss();
     const { jsPDF } = await import('jspdf');
     await import('jspdf-autotable');
@@ -477,7 +484,11 @@ export class SongsPage implements OnInit, OnDestroy {
     buildTable(doc, styles, headStyles);
 
     const fileName = `${shortName}_Werkverzeichnis_${date.replace(/\./g, '-')}.pdf`;
-    await Utils.downloadFileNative(doc.output('blob'), fileName);
+    if (print) {
+      await this.printService.printBlob(doc.output('blob'), fileName);
+    } else {
+      await Utils.downloadFileNative(doc.output('blob'), fileName);
+    }
   }
 
   async addSong(modal: IonModal, numberInput: any, name: any, link: any, prefix: any) {

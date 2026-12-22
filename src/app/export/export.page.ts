@@ -1,5 +1,5 @@
 import { dateFmt } from '../i18n/languages';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { AlertController, IonItemSliding, ItemReorderEventDetail, ModalController } from '@ionic/angular/lazy';
 import { Capacitor } from '@capacitor/core';
 import dayjs from 'dayjs';
@@ -8,6 +8,8 @@ import { DbService } from '../services/db.service';
 import { TrackingEvent, TrackingService } from '../services/tracking/tracking.service';
 import { Attendance, ExtraField, Player } from '../utilities/interfaces';
 import { FieldType } from '../utilities/constants';
+import { GemeindeAppPrintService } from '../services/gemeinde-app-print/gemeinde-app-print.service';
+import { PrintService } from '../services/print/print.service';
 import { Utils } from '../utilities/Utils';
 import { translate } from '@jsverse/transloco';
 
@@ -48,6 +50,12 @@ export class ExportPage implements OnInit {
   public sortDirection: 'asc' | 'desc' = 'asc';
   public sortableFields: { value: string; label: string }[] = [];
   public exporting = false;
+  /** Is there a printer of the Gemeinde App for this user? */
+  public hasPrinter = false;
+  private printService = inject(PrintService);
+  private gemeindeAppPrint = inject(GemeindeAppPrintService);
+  /** What to do with the finished PDF: save it or open the print window. */
+  private deliverPdf: (blob: Blob, fileName: string) => Promise<unknown> = (blob, fileName) => Utils.downloadFileNative(blob, fileName);
 
   constructor(
     private modalController: ModalController,
@@ -57,6 +65,7 @@ export class ExportPage implements OnInit {
   ) { }
 
   async ngOnInit() {
+    void this.gemeindeAppPrint.printers().then(p => { this.hasPrinter = p.length > 0; });
     this.attendance = (await this.db.getAttendance(false, true)).filter((att: Attendance) => dayjs(att.date).isBefore(dayjs().startOf('day')));
     const players = await this.db.getPlayers();
     await this.db.hydrateSharedPersonFieldValues(players);
@@ -176,7 +185,7 @@ export class ExportPage implements OnInit {
     await alert.present();
   }
 
-  async export() {
+  async export(print = false) {
     if (this.exporting) { return; }
     const shortName: string = this.db.tenant()?.shortName || '';
 
@@ -190,6 +199,12 @@ export class ExportPage implements OnInit {
     this.exporting = true;
     const loading = await Utils.getLoadingElement(60000);
     await loading.present();
+    this.deliverPdf = async (blob, fileName) => {
+      if (!print) { return Utils.downloadFileNative(blob, fileName); }
+      // The loading window would cover the print window
+      await loading.dismiss();
+      return this.printService.printBlob(blob, fileName);
+    };
     try {
       if (this.content === 'player') {
         await (this.type === 'pdf' ? this.exportPlayerPDF(shortName) : this.exportPlayerExcel(shortName));
@@ -300,7 +315,7 @@ export class ExportPage implements OnInit {
     buildTable(doc, styles, headStyles);
 
     const fileName = `${translate('export.playerListFile', { name: shortName, date })}.pdf`;
-    await Utils.downloadFileNative(doc.output('blob'), fileName);
+    await this.deliverPdf(doc.output('blob'), fileName);
   }
 
   async exportType(shortName: string) {
@@ -455,7 +470,7 @@ export class ExportPage implements OnInit {
     buildTable(doc, styles, headStyles, bodyStyles);
 
     const attFileName = `${translate('export.attendanceFileAsOf', { name: shortName, date })}.pdf`;
-    await Utils.downloadFileNative(doc.output('blob'), attFileName);
+    await this.deliverPdf(doc.output('blob'), attFileName);
   }
 
   getFieldValues(player: Player) {

@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.60",
+      "date": "22.12.2026",
+      "changes": [
+        "🖨️ Listen und andere Exporte auf den Druckern der Gemeinde drucken: Mitglieder- und Anwesenheitsliste, Registerprobenplan, Protokoll, Urkunden und Werkverzeichnis (wenn in der Gemeinde App ein Drucker für dich freigegeben ist)."
+      ]
+    },
+    {
       "version": "4.19.59",
       "date": "22.12.2026",
       "changes": [
