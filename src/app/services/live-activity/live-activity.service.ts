@@ -44,6 +44,8 @@ export class LiveActivityService {
   private listeners: PluginListenerHandle[] = [];
   /** Last state pushed per plan, to skip no-op updates. */
   private lastKeys = new Map<string, string>();
+  /** Answer of `live-skip-status` per tenant (changes rarely), see [gemeindeAppSkip]. */
+  private skipCache = new Map<number, { orgPlans: boolean; groupPlans: boolean; at: number }>();
   private loadedTenantId: number | null = null;
 
   constructor() {
@@ -157,7 +159,7 @@ export class LiveActivityService {
     const timezone = tenant.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin';
     const { data } = await supabase
       .from('attendance')
-      .select('id, date, plan, extra_plans, duration_days, share_plan, type_id, typeInfo')
+      .select('id, date, plan, extra_plans, duration_days, share_plan, type_id, typeInfo, is_org_plan')
       .eq('tenantId', tenant.id)
       .gte('date', dayjs().subtract(LOOKBACK_DAYS, 'day').startOf('day').toISOString())
       .lte('date', dayjs().add(1, 'day').endOf('day').toISOString())
@@ -165,7 +167,11 @@ export class LiveActivityService {
 
     const now = Date.now();
     const result: LivePlanCandidate[] = [];
+    // Shown by the Gemeinde App instead (it reported this user): leave them out, a running
+    // one is ended by sync() because its Termin is still in attendanceIds.
+    const skip = await this.gemeindeAppSkip(tenant.id);
     for (const att of (data ?? []) as Partial<Attendance>[]) {
+      if ((att as any).is_org_plan ? skip.orgPlans : skip.groupPlans) { continue; }
       // Beobachter never see the plan; others only when it is shared.
       if (role === Role.VIEWER || (!isLeader && !att.share_plan)) { continue; }
       const plans = allPlans(att);
@@ -186,9 +192,27 @@ export class LiveActivityService {
     }
     const attendanceIds = new Set((data ?? []).map((a: any) => a.id as number));
     if (isLeader) {
-      await this.addOrgPlans(result, attendanceIds, timezone, now);
+      await this.addOrgPlans(result, attendanceIds, timezone, now, skip.orgPlans);
     }
     return { candidates: result, attendanceIds };
+  }
+
+  /**
+   * Does the Gemeinde App show this user's Live Activities (Edge Function `live-skip-status`,
+   * same rule as live-activity-tick)? Errors count as "no", so Attendix keeps showing them.
+   */
+  private async gemeindeAppSkip(tenantId: number): Promise<{ orgPlans: boolean; groupPlans: boolean }> {
+    const cached = this.skipCache.get(tenantId);
+    if (cached && Date.now() - cached.at < 5 * 60 * 1000) { return cached; }
+    let skip = { orgPlans: false, groupPlans: false };
+    try {
+      const { data, error } = await supabase.functions.invoke('live-skip-status', { body: { tenantId } });
+      if (!error && data) { skip = { orgPlans: data.orgPlans === true, groupPlans: data.groupPlans === true }; }
+    } catch (e) {
+      console.warn('live-skip-status failed', e);
+    }
+    this.skipCache.set(tenantId, { ...skip, at: Date.now() });
+    return skip;
   }
 
   /**
@@ -196,7 +220,7 @@ export class LiveActivityService {
    * and ad-hoc ORG plans), for admins and Verantwortliche like the ORG-Pläne page.
    * Ad-hoc plans have no Termin: attendanceId 0 and plan key "org-<id>", as in the Edge Function.
    */
-  private async addOrgPlans(result: LivePlanCandidate[], attendanceIds: Set<number>, timezone: string, now: number): Promise<void> {
+  private async addOrgPlans(result: LivePlanCandidate[], attendanceIds: Set<number>, timezone: string, now: number, onlyIds = false): Promise<void> {
     const org = this.db.organisation();
     if (!org?.id) { return; }
     const { data: links } = await supabase.from('tenant_group_tenants').select('tenant_id').eq('tenant_group', org.id);
@@ -220,6 +244,8 @@ export class LiveActivityService {
 
     for (const att of (orgAttendances ?? []) as any[]) {
       attendanceIds.add(att.id);
+      // onlyIds: the Gemeinde App shows ORG plans; only collect the Termine so running ones end
+      if (onlyIds) { continue; }
       if (result.some(c => c.attendanceId === att.id && c.planKey === 'main')) { continue; }
       const state = withLiveColor(liveStateAt(liveSchedule({ id: att.id, date: att.date, plan: att.plan }, 0, timezone, [att.plan]), now), att.attType?.color);
       if (!state) { continue; }
@@ -227,6 +253,7 @@ export class LiveActivityService {
     }
 
     attendanceIds.add(0);
+    if (onlyIds) { return; }
     for (const sp of (sharedPlans ?? []) as any[]) {
       if (!sp.date || !sp.time || !sp.fields?.length) { continue; }
       const state = liveStateAt(buildSchedule({ date: sp.date, planTime: sp.time, fields: sp.fields, timezone }), now);
