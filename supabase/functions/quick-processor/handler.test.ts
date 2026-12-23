@@ -11,6 +11,7 @@ import {
   pauseReasonOf,
   rowTenant,
   safeEqual,
+  selectRecipients,
   statusMatchesType,
   titleLine,
   type Deps,
@@ -1033,4 +1034,20 @@ test('the log has no names, notes, ids or chat ids', async () => {
   for (const secret of ['Max', 'Muster', 'Krank', 'Studium', 'chat-', MEMBER_A, LEAD_A, PA.own, PA.other]) {
     assert.ok(!all.includes(secret), secret);
   }
+});
+
+test('per group: the own signouts switch of a group wins over the general one', () => {
+  const i18n = { t: () => '', formatDate: () => '', normalizeLang: () => 'de' as never };
+  const lead = '00000000-0000-4000-8000-000000000001';
+  const base: NotificationConfig = {
+    id: lead, enabled: true, telegram_chat_id: null, signins: true, signouts: true,
+    enabled_tenants: null, push_enabled: true,
+  };
+  const muted = { ...base, tenant_settings: { [String(TENANT_A)]: { signouts: false } } };
+  assert.equal(selectRecipients(TENANT_A, [lead], [muted], 'signout', i18n).length, 0);
+  assert.equal(selectRecipients(TENANT_B, [lead], [muted], 'signout', i18n).length, 1, 'other group follows the general switch');
+  assert.equal(selectRecipients(TENANT_A, [lead], [muted], 'signin', i18n).length, 1, 'signins untouched');
+  const onlyHere = { ...base, signouts: false, tenant_settings: { [String(TENANT_A)]: { signouts: true } } };
+  assert.equal(selectRecipients(TENANT_A, [lead], [onlyHere], 'signout', i18n).length, 1);
+  assert.equal(selectRecipients(TENANT_B, [lead], [onlyHere], 'signout', i18n).length, 0);
 });

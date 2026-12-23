@@ -8,6 +8,7 @@ import { logNotification } from '../_shared/log-notification.ts'
 import { normalizeLang, t } from '../_shared/i18n.ts'
 import { dropArchived } from '../_shared/archived.ts'
 import { effectiveStart, loadStart, rulePeriodStart, sinceTypeIds } from './period.ts'
+import { wantsTopic } from '../_shared/notification-topics.ts'
 
 // Enums matching the frontend
 enum AttendanceStatus {
@@ -462,9 +463,10 @@ async function sendCriticalNotifications(
     // Find users who have criticals notifications enabled
     const { data: notifications, error: notifError } = await supabase
       .from('notifications')
-      .select('id, telegram_chat_id, push_enabled, push_and_telegram, enabled_tenants, language')
+      // `*` and no criticals filter: a group may have its own switch
+      // (tenant_settings, possibly not migrated yet).
+      .select('*')
       .eq('enabled', true)
-      .eq('criticals', true)
       .in('id', authorizedUserIds);
 
     if (notifError) {
@@ -476,6 +478,7 @@ async function sendCriticalNotifications(
     const eligibleNotifications = (notifications as NotificationConfig[])?.filter(n => {
       const hasChannel = n.telegram_chat_id || n.push_enabled;
       if (!hasChannel) return false;
+      if (!wantsTopic(n, tenantId, 'criticals', (n as { criticals?: boolean | null }).criticals === true)) return false;
       if (!n.enabled_tenants || n.enabled_tenants.length === 0) return true;
       return n.enabled_tenants.includes(tenantId);
     }) || [];

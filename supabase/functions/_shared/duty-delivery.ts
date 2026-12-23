@@ -11,6 +11,7 @@ import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { sendPushToUser } from './send-push.ts'
 import { logNotification } from './log-notification.ts'
 import { Lang, t, userLanguages } from './i18n.ts'
+import { wantsTopic } from './notification-topics.ts'
 
 export const STATUS_NEUTRAL = 0;
 export const STATUS_PRESENT = 1;
@@ -194,7 +195,8 @@ export async function deliverDutyNotice(
   for (let i = 0; i < appIds.length; i += 150) {
     const { data, error: nErr } = await admin
       .from('notifications')
-      .select('id, enabled, push_enabled, telegram_chat_id, push_and_telegram, duties, enabled_tenants')
+      // `*`: tenant_settings (switches per group) may not exist yet.
+      .select('*')
       .eq('enabled', true)
       .in('id', appIds.slice(i, i + 150));
     if (nErr) {
@@ -203,7 +205,7 @@ export async function deliverDutyNotice(
     }
     for (const c of (data ?? []) as NotificationConfig[]) {
       // Urgent notices ignore the opt-out: the duty would otherwise stay empty.
-      if (c.duties === false && !notice.urgent) continue;
+      if (!wantsTopic(c, tenantId, 'duties', c.duties !== false) && !notice.urgent) continue;
       const tenantOk = !c.enabled_tenants || c.enabled_tenants.length === 0 ||
         c.enabled_tenants.map(Number).includes(tenantId);
       if (tenantOk) configs.set(c.id, c);

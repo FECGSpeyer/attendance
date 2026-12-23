@@ -7,6 +7,7 @@ import { sendPushToUser } from '../_shared/send-push.ts'
 import { intlLocale, Lang, normalizeLang, t } from '../_shared/i18n.ts'
 import { logNotification } from '../_shared/log-notification.ts'
 import { archivedUserIds, playerPageFor } from '../_shared/archived.ts'
+import { wantsTopic } from '../_shared/notification-topics.ts'
 
 const DEFAULT_TIMEZONE = 'Europe/Berlin';
 
@@ -289,9 +290,10 @@ Deno.serve(async (req) => {
     // the page size against PostgREST's 1000-row default.
     const { data: allNotificationConfigs, error: notifError } = await supabase
       .from('notifications')
-      .select('id, enabled, telegram_chat_id, push_enabled, push_and_telegram, checklist, enabled_tenants, language')
+      // `*` and no checklist filter: a group may have its own switch
+      // (tenant_settings, possibly not migrated yet); checked per tenant below.
+      .select('*')
       .eq('enabled', true)
-      .eq('checklist', true)
       .range(0, 4999);
 
     if (notifError) {
@@ -369,6 +371,9 @@ Deno.serve(async (req) => {
 
             // Check if this user has notifications enabled for this tenant
             if (enabledTenants.length > 0 && !enabledTenants.includes(attendance.tenantId)) {
+              continue;
+            }
+            if (!wantsTopic(notifConfig, attendance.tenantId, 'checklist', notifConfig.checklist === true)) {
               continue;
             }
 

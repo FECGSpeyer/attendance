@@ -8,6 +8,7 @@ import { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { sendPushToUser } from "./send-push.ts";
 import { messageEmail } from "./attendix-email-templates.ts";
 import { Lang, t, tenantLanguage, userLanguages } from "./i18n.ts";
+import { wantsTopic } from "./notification-topics.ts";
 
 export const APP_URL = "https://attendix.de";
 const FROM = "Attendix <noreply@attendix.de>";
@@ -73,9 +74,10 @@ export async function loadMessageConfigs(
   for (let i = 0; i < ids.length; i += 150) {
     const { data, error } = await admin
       .from("notifications")
-      .select("id, enabled, telegram_chat_id, push_enabled, push_and_telegram, enabled_tenants")
+      // `*` and no messages filter: a group may have its own switch
+      // (tenant_settings, possibly not migrated yet).
+      .select("*")
       .eq("enabled", true)
-      .eq("messages", true)
       .in("id", ids.slice(i, i + 150));
     if (error) {
       console.error("[message-delivery] notifications query failed:", error);
@@ -83,6 +85,8 @@ export async function loadMessageConfigs(
     }
     for (const c of (data ?? []) as NotificationConfig[]) {
       const hasChannel = !!c.telegram_chat_id || !!c.push_enabled;
+      const wantsMessages = wantsTopic(c, tenantId, "messages", (c as { messages?: boolean | null }).messages === true);
+      if (!wantsMessages) continue;
       const tenantOk = !c.enabled_tenants || c.enabled_tenants.length === 0 ||
         c.enabled_tenants.map(Number).includes(tenantId);
       if (hasChannel && tenantOk) configs.set(c.id, c);

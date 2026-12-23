@@ -142,7 +142,8 @@ const store: Store = {
     for (const chunk of chunks(userIds)) {
       rows.push(...await allRows<NotificationConfig>((from, to) => supabase
         .from('notifications')
-        .select('id, enabled, telegram_chat_id, signins, signouts, enabled_tenants, push_enabled, push_and_telegram, language')
+        // `*`: tenant_settings (switches per group) may not exist yet.
+        .select('*')
         .in('id', chunk)
         .order('id')
         .range(from, to)));

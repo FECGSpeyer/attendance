@@ -22,6 +22,7 @@ import { formatDate, Lang, normalizeLang, t, tenantLanguage, userLanguages } fro
 import { bearerToken } from '../_shared/caller.ts'
 import { allPages, archivedUserIds, callerArchived, chunk, normalizeUserId, playerPageFor } from '../_shared/archived.ts'
 import { maySend, parseRequest, plainSubject, reminderEmailHtml, reminderTelegramHtml, targetsNobody } from './guard.ts'
+import { wantsTopic } from '../_shared/notification-topics.ts'
 
 const VIEWER_ROLE = 3;
 const TELEGRAM_TIMEOUT_MS = 10_000;
@@ -170,12 +171,14 @@ Deno.serve(async (req) => {
     for (const part of chunk(userIds)) {
       const res = await supabase
         .from('notifications')
-        .select('id, enabled, telegram_chat_id, push_enabled, push_and_telegram, reminders, enabled_tenants, language')
+        // `*` and no reminders filter: a group may have its own switch
+        // (tenant_settings, possibly not migrated yet).
+        .select('*')
         .eq('enabled', true)
-        .eq('reminders', true)
         .in('id', part);
       if (res.error) { notifError = res.error; break; }
-      notifConfigs.push(...((res.data ?? []) as NotificationConfig[]));
+      notifConfigs.push(...((res.data ?? []) as NotificationConfig[])
+        .filter((nc) => wantsTopic(nc, Number(tenantId), 'reminders', nc.reminders === true)));
     }
 
     if (notifError) {

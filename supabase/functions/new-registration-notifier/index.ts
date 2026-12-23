@@ -18,6 +18,7 @@ import { sendPushToUser } from '../_shared/send-push.ts';
 import { logNotification } from '../_shared/log-notification.ts';
 import { Lang, normalizeLang, t } from '../_shared/i18n.ts';
 import { isFreshRegistration, NOTICE_MARKER_SECONDS, noticeBucket, registrationTelegramHtml } from './guard.ts';
+import { wantsTopic } from '../_shared/notification-topics.ts';
 
 interface NotificationConfig {
   id: string;
@@ -143,7 +144,7 @@ Deno.serve(async (req) => {
     for (const noti of notiData as NotificationConfig[]) {
       if (!noti.enabled) continue;
       if (noti.enabled_tenants && !noti.enabled_tenants.map(Number).includes(tenantId)) continue;
-      if (!noti.registrations) continue;
+      if (!wantsTopic(noti, tenantId, 'registrations', !!noti.registrations)) continue;
 
       const hasPush = !!noti.push_enabled;
       const hasTelegram = !!noti.telegram_chat_id;

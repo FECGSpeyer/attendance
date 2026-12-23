@@ -15,6 +15,7 @@ import { formatDate, Lang, normalizeLang, t, tenantLanguage } from "../_shared/i
 import { sendPushToUser } from "../_shared/send-push.ts";
 import { logNotification } from "../_shared/log-notification.ts";
 import { callerArchived, dropArchived } from "../_shared/archived.ts";
+import { wantsTopic } from "../_shared/notification-topics.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -230,11 +231,12 @@ async function notifyManagers(
   if (!ids.length) return;
   const { data: configs } = await admin
     .from("notifications")
-    .select("id, enabled, push_enabled, signouts, enabled_tenants, language")
+    // `*`: tenant_settings (switches per group) may not exist yet.
+    .select("*")
     .in("id", ids);
   const tenantLang = await tenantLanguage(admin, tenantId);
   for (const c of (configs ?? []) as { id: string; enabled: boolean; push_enabled: boolean | null; signouts: boolean | null; enabled_tenants: number[] | null; language: string | null }[]) {
-    if (!c.enabled || !c.signouts) continue;
+    if (!c.enabled || !wantsTopic(c, tenantId, "signouts", !!c.signouts)) continue;
     if (c.enabled_tenants?.length && !c.enabled_tenants.map(Number).includes(tenantId)) continue;
     const lang = c.language ? normalizeLang(c.language) : tenantLang;
     const vars = { name, termin, datum: formatDate(lang, att.date), reason: note };

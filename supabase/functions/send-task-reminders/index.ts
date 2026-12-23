@@ -12,6 +12,7 @@ import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-
 import { sendPushToUser } from '../_shared/send-push.ts'
 import { logNotification } from '../_shared/log-notification.ts'
 import { formatDate, normalizeLang, t } from '../_shared/i18n.ts'
+import { wantsTopic } from '../_shared/notification-topics.ts'
 
 interface Task {
   id: string;
@@ -140,7 +141,8 @@ Deno.serve(async (req) => {
     if (appIds.length > 0) {
       const { data: notifConfigs, error: notifError } = await supabase
         .from('notifications')
-        .select('id, enabled, push_enabled, telegram_chat_id, push_and_telegram, tasks, enabled_tenants, language')
+        // `*`: tenant_settings (switches per group) may not exist yet.
+        .select('*')
         .eq('enabled', true)
         .in('id', appIds)
         .range(0, 4999);
@@ -150,12 +152,8 @@ Deno.serve(async (req) => {
         throw notifError;
       }
 
-      for (const n of (notifConfigs || [])) {
-        // tasks defaults to true if null
-        if (n.tasks !== false) {
-          notifMap.set(n.id, n);
-        }
-      }
+      // The tasks switch is checked per task (it may differ per group).
+      for (const n of (notifConfigs || [])) notifMap.set(n.id, n);
     }
 
     let totalReminders = 0;
@@ -207,6 +205,8 @@ async function sendReminder(
   // Check tenant enablement
   const enabledTenants = (notifConfig.enabled_tenants || []).map(Number);
   if (enabledTenants.length > 0 && !enabledTenants.includes(Number(task.tenant_id))) return false;
+  // tasks defaults to true if null; a group's own switch wins
+  if (!wantsTopic(notifConfig, task.tenant_id, 'tasks', notifConfig.tasks !== false)) return false;
 
   const lang = normalizeLang(notifConfig.language);
   const title = t(lang, kind === 'overdue' ? 'taskReminder.overdueTitle' : 'taskReminder.dueSoonTitle');

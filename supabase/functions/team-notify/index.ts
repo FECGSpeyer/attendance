@@ -23,6 +23,7 @@ import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-
 import { sendPushToUser } from '../_shared/send-push.ts'
 import { logNotification } from '../_shared/log-notification.ts'
 import { formatDate, Lang, t, userLanguages } from '../_shared/i18n.ts'
+import { wantsTopic } from '../_shared/notification-topics.ts'
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -326,7 +327,8 @@ async function deliver(
   for (let i = 0; i < appIds.length; i += 150) {
     const { data, error: nErr } = await admin
       .from('notifications')
-      .select('id, enabled, push_enabled, telegram_chat_id, push_and_telegram, tasks, enabled_tenants')
+      // `*`: tenant_settings (switches per group) may not exist yet.
+      .select('*')
       .eq('enabled', true)
       .in('id', appIds.slice(i, i + 150));
     if (nErr) {
@@ -334,7 +336,8 @@ async function deliver(
       continue;
     }
     for (const c of (data ?? []) as NotificationConfig[]) {
-      if (c.tasks === false) continue; // opt-out; null counts as on
+      // opt-out; null counts as on; a group's own switch wins
+      if (!wantsTopic(c, tenantId, 'tasks', c.tasks !== false)) continue;
       const tenantOk = !c.enabled_tenants || c.enabled_tenants.length === 0 ||
         c.enabled_tenants.map(Number).includes(tenantId);
       if (tenantOk) configs.set(c.id, c);

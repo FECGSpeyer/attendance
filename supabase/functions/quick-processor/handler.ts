@@ -42,6 +42,20 @@ export interface NotificationConfig {
   push_enabled: boolean | null;
   push_and_telegram?: boolean | null;
   language?: string | null;
+  /// Switches per group: {"<tenantId>": {"signins": false, …}}; a missing
+  /// value follows signins/signouts (same rule as _shared/notification-topics.ts,
+  /// inlined because this file has no imports).
+  tenant_settings?: unknown;
+}
+
+/// The group's own value of [topic], else [general].
+export function wantsTopicIn(noti: NotificationConfig, tenantId: number, topic: 'signins' | 'signouts', general: boolean): boolean {
+  const settings = noti.tenant_settings;
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return general;
+  const group = (settings as Record<string, unknown>)[String(Number(tenantId))];
+  if (!group || typeof group !== 'object' || Array.isArray(group)) return general;
+  const value = (group as Record<string, unknown>)[topic];
+  return typeof value === 'boolean' ? value : general;
 }
 
 export interface PersonAttendanceRow {
@@ -415,7 +429,9 @@ export function selectRecipients(
     if (!userId || !leads.has(userId) || seen.has(userId)) continue;
     if (!noti.enabled) continue;
     if (Array.isArray(noti.enabled_tenants) && !noti.enabled_tenants.map(Number).includes(tenant)) continue;
-    if (!((noti.signins && isSignin) || (noti.signouts && isSignout))) continue;
+    const signins = wantsTopicIn(noti, tenant, 'signins', !!noti.signins);
+    const signouts = wantsTopicIn(noti, tenant, 'signouts', !!noti.signouts);
+    if (!((signins && isSignin) || (signouts && isSignout))) continue;
     seen.add(userId);
     const hasPush = !!noti.push_enabled;
     const chatId = noti.telegram_chat_id ? String(noti.telegram_chat_id) : null;

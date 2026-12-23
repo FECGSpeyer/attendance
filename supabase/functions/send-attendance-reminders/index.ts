@@ -13,6 +13,7 @@ import { archivedUserIds, playerPageFor } from '../_shared/archived.ts'
 import { sendPushToUser } from '../_shared/send-push.ts'
 import { logNotification } from '../_shared/log-notification.ts'
 import { formatDate, Lang, normalizeLang, t } from '../_shared/i18n.ts'
+import { wantsTopic } from '../_shared/notification-topics.ts'
 
 const DEFAULT_TIMEZONE = 'Europe/Berlin';
 
@@ -345,9 +346,10 @@ Deno.serve(async (req) => {
           // 7. Get notification configs for eligible users
           const { data: notificationConfigs, error: notifError } = await supabase
             .from('notifications')
-            .select('id, enabled, telegram_chat_id, push_enabled, push_and_telegram, reminders, enabled_tenants, language')
+            // `*` and no reminders filter: a group may have its own switch
+            // (tenant_settings, possibly not migrated yet).
+            .select('*')
             .eq('enabled', true)
-            .eq('reminders', true)
             .in('id', eligibleUserIds)
             .range(0, 4999); // guard against PostgREST's 1000-row default
 
@@ -362,7 +364,9 @@ Deno.serve(async (req) => {
 
           // Filter to users who have at least one channel configured
           const eligibleConfigs = (notificationConfigs || []).filter(
-            (nc: NotificationConfig) => nc.telegram_chat_id || nc.push_enabled
+            (nc: NotificationConfig) =>
+              (nc.telegram_chat_id || nc.push_enabled) &&
+              wantsTopic(nc, attType.tenant_id, 'reminders', nc.reminders === true)
           );
 
           if (!eligibleConfigs || eligibleConfigs.length === 0) {
