@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "4.19.61",
+      "date": "23.12.2026",
+      "changes": [
+        "📱 Live-Aktivität nicht mehr doppelt: Zeigt die Gemeinde App den Ablaufplan schon an, startet Attendix keine eigene Anzeige mehr."
+      ]
+    },
+    {
       "version": "4.19.60",
       "date": "22.12.2026",
       "changes": [
