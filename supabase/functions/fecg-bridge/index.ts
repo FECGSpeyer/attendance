@@ -71,6 +71,10 @@ import { GRUPPEN_ACTIONS, handleGruppen } from './gruppen.ts';
 //                                                 as a Live Activity in the Gemeinde App; live-activity-tick skips
 //                                                 them for ORG plans and, as leaders, for group plans (the whole
 //                                                 list is replaced). -> { ok, count }
+// POST { action: 'live_skip_info', personIds, userIds }  diagnosis (Gemeinde App „Status prüfen“, 2026-12-23):
+//                                                 the persons of these accounts in the org's tenants, whether
+//                                                 the skip list has them and whether they lead the ensemble.
+//                                                 -> { skipCount, persons: [{ tenant, personId, inSkip, leader }] }
 // POST { action: 'persons' }                      active persons of all the org's tenants, so
 //                                                 the Gemeinde App can link them to its members
 //                                                 (email and Microsoft oid of the account, if any).
@@ -270,6 +274,7 @@ async function handleWrite(req: Request, org: Org): Promise<Response> {
   if (body.action === 'plan_delete') { return handlePlanDelete(org, body); }
   if (body.action === 'plan_make_org') { return handlePlanMakeOrg(org, body); }
   if (body.action === 'live_skip') { return handleLiveSkip(org, body); }
+  if (body.action === 'live_skip_info') { return handleLiveSkipInfo(org, body); }
   if (body.action === 'planning') { return handlePlanning(org); }
   if (body.action === 'songs') { return handleSongs(org, body); }
   if (body.action === 'planning_save') { return handlePlanningSave(org, body); }
@@ -628,6 +633,46 @@ async function handleSongs(org: Org, body: Record<string, unknown>): Promise<Res
     (data ?? []).forEach((song: any) => found.push(songOut(song, tenants)));
   }
   return json({ planned, found });
+}
+
+async function handleLiveSkipInfo(org: Org, body: Record<string, unknown>): Promise<Response> {
+  const ids = (Array.isArray(body.personIds) ? body.personIds : []).slice(0, 50)
+    .map(Number).filter(n => Number.isSafeInteger(n) && n > 0);
+  const accounts = (Array.isArray(body.userIds) ? body.userIds : []).slice(0, 20)
+    .map(u => String(u).trim().toLowerCase()).filter(u => /^[0-9a-f-]{36}$/.test(u));
+  const tenantIds = await orgTenantIds(org.id);
+  const { data: skip } = await supabase.from('gemeinde_app_live_skip').select('person_id').eq('org_id', org.id);
+  const inSkip = new Set((skip ?? []).map((r: any) => Number(r.person_id)));
+  const persons = new Map<number, any>();
+  if (tenantIds.length && (ids.length || accounts.length)) {
+    const filters = [
+      ...(ids.length ? [`id.in.(${ids.join(',')})`] : []),
+      ...(accounts.length ? [`appId.in.(${accounts.join(',')})`] : []),
+    ];
+    const { data, error } = await supabase.from('player').select('id, tenantId, appId')
+      .in('tenantId', tenantIds).or(filters.join(','));
+    if (error) { return json({ error: 'load_failed' }, 500); }
+    (data ?? []).forEach((p: any) => persons.set(Number(p.id), p));
+  }
+  const apps = [...new Set([...persons.values()].map(p => p.appId).filter(Boolean))];
+  const { data: roles } = apps.length
+    ? await supabase.from('tenantUsers').select('tenantId, userId, role').in('userId', apps).in('tenantId', tenantIds)
+    : { data: [] };
+  const roleOf = new Map((roles ?? []).map((r: any) => [`${r.tenantId}:${r.userId}`, Number(r.role)]));
+  const { data: tn } = tenantIds.length
+    ? await supabase.from('tenants').select('id, shortName').in('id', tenantIds)
+    : { data: [] };
+  const names = new Map((tn ?? []).map((t: any) => [Number(t.id), String(t.shortName ?? t.id)]));
+  return json({
+    skipCount: inSkip.size,
+    persons: [...persons.values()].map(p => ({
+      tenant: names.get(Number(p.tenantId)) ?? String(p.tenantId),
+      personId: Number(p.id),
+      account: Boolean(p.appId),
+      inSkip: inSkip.has(Number(p.id)),
+      leader: LEADER_ROLES.includes(roleOf.get(`${p.tenantId}:${p.appId}`) ?? 0),
+    })),
+  });
 }
 
 async function handleLiveSkip(org: Org, body: Record<string, unknown>): Promise<Response> {
